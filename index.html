@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
-/* 가계부 v0.5 · 설계: 어두운 배너에 여유분을 가장 크게, 그 아래는 이중 테두리 카드, 화면 전환은 아래쪽 알약형 내비 */
+/* 가계부 v0.6 · 설계: 어두운 배너에 여유분을 가장 크게, 그 아래는 이중 테두리 카드, 화면 전환은 아래쪽 알약형 내비 */
 :root{
   --bg:#E9ECF0;--shell:rgba(16,22,30,.045);--shell-line:rgba(16,22,30,.07);--card:#FFFFFF;--ink:#10161E;--muted:#667080;--line:#E4E8ED;
   --accent:#2F55F4;--accent-soft:#E6EBFF;--hero:#11161D;--hero-ink:#F4F6F8;--hero-muted:#8D97A5;--nav:rgba(17,22,29,.94);
@@ -149,7 +149,7 @@ h1,h2,p{margin:0}
 .gate h1{font-size:30px;font-weight:800;letter-spacing:-0.04em}
 .gate form{display:flex;flex-direction:column;gap:10px}
 .msg{font-size:13px;color:var(--over);min-height:1.2em}
-.toast{position:fixed;left:50%;transform:translateX(-50%);top:calc(14px + env(safe-area-inset-top));z-index:20;background:var(--hero);color:var(--hero-ink);padding:10px 16px;border-radius:999px;font-size:13px;font-weight:600;max-width:92vw;box-shadow:0 12px 28px -12px rgba(0,0,0,.6)}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(88px + env(safe-area-inset-bottom));z-index:20;background:var(--hero);color:var(--hero-ink);padding:10px 16px;border-radius:999px;font-size:13px;font-weight:600;max-width:92vw;box-shadow:0 12px 28px -12px rgba(0,0,0,.6)}
 </style>
 </head>
 <body>
@@ -293,7 +293,7 @@ h1,h2,p{margin:0}
 <script>
 (function(){
 'use strict';
-var APP_VERSION = '0.5';
+var APP_VERSION = '0.6';
 var CFG = { url: 'https:' + '//timiopeghdxndwuxsart.supabase.co', key: 'sb_publishable_LNgNzqlVo1Ii_DUUZm6fNg_VjERzLyE' };
 
 /* ===== MODEL START (계산은 전부 여기서, 화면·저장 코드와 분리) ===== */
@@ -781,23 +781,36 @@ $('form-login').addEventListener('submit', function(ev){
   }).catch(function(e){ btn.disabled = false; $('login-msg').textContent = '연결 실패: ' + errText(e); });
 });
 /* ---------- 뒤로가기: 열린 창이 있으면 닫고, 없으면 안내 후 한 번 더 누르면 종료 ---------- */
-var BACK = { armed: false, timer: null, id: String(Date.now()) + Math.random().toString(36).slice(2) };
-try { if (history.state && history.state.guard) history.replaceState(null, ''); } catch (e) {}   // 새로고침 전에 남은 표시는 지움
-function armBack(){ if (BACK.armed) return; BACK.armed = true; try { history.pushState({ guard: BACK.id }, ''); } catch (e) {} }
-['pointerdown', 'keydown'].forEach(function(n){ document.addEventListener(n, armBack, true); });
+var BACK = { armed: false, timer: null, watcher: null, id: String(Date.now()) + Math.random().toString(36).slice(2) };
+try { if (history.state && history.state.guard) history.replaceState(null, ''); } catch (e) {}   // 예전 방식이 남긴 표시는 지움
 function closeOverlay(){
   if ($('app').hidden) return false;
   if (UI.openTx || UI.entry || UI.armed) { UI.openTx = null; UI.entry = null; UI.armed = null; render(); return true; }
   if (UI.tab === 'newmonth' && S.month) { go('home'); return true; }
   return false;
 }
-window.addEventListener('popstate', function(ev){
-  if (!BACK.armed || (ev.state && ev.state.guard === BACK.id)) return;   // 안내 뒤 제자리로 돌아온 경우는 무시
+/* 뒤로가기 한 번을 처리: 창을 닫았으면 바로 다시 대기, 아니면 안내를 띄우고 2초 동안은 막지 않음(그 사이 누르면 앱이 닫힘) */
+function onBack(rearm){
   clearTimeout(BACK.timer);
-  if (closeOverlay()) { history.forward(); return; }
+  if (closeOverlay()) { rearm(); return; }
   toast('한 번 더 누르면 종료', 2000);
-  BACK.timer = setTimeout(function(){ history.forward(); }, 2000);   // 2초 안에 다시 누르면 그대로 앱이 닫힘
-});
+  BACK.timer = setTimeout(rearm, 2000);
+}
+/* 방법 1: 닫기 감시. 안드로이드 뒤로가기를 직접 받아서, 화면을 한 번도 안 눌렀어도 동작함 */
+function watchBack(){
+  if (BACK.watcher) return;
+  try { var w = new window.CloseWatcher(); w.onclose = function(){ BACK.watcher = null; onBack(watchBack); }; BACK.watcher = w; } catch (e) {}
+}
+/* 방법 2(닫기 감시가 없는 브라우저): 방문 기록에 한 칸을 끼워 두는 방식. 화면을 한 번 누른 뒤부터 동작 */
+function armBack(){ if (BACK.armed) return; BACK.armed = true; try { history.pushState({ guard: BACK.id }, ''); } catch (e) {} }
+if (typeof window.CloseWatcher === 'function') watchBack();
+if (!BACK.watcher) {
+  ['pointerdown', 'keydown'].forEach(function(n){ document.addEventListener(n, armBack, true); });
+  window.addEventListener('popstate', function(ev){
+    if (!BACK.armed || (ev.state && ev.state.guard === BACK.id)) return;   // 안내 뒤 제자리로 돌아온 경우는 무시
+    onBack(function(){ history.forward(); });
+  });
+}
 /* ---------- 새 버전이 올라오면 스스로 갈아끼움 (GitHub 는 캐시를 지우는 기능이 없어서) ---------- */
 function checkUpdate(){
   fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; }).then(function(j){
@@ -825,7 +838,7 @@ if (!window.supabase || !window.supabase.createClient) {
 }
 $('ver').textContent = '가계부 v' + APP_VERSION;
 checkUpdate();
-window.__budget = { summary: summary, periodFor: periodFor, paydayOf: paydayOf, go: go };
+window.__budget = { summary: summary, periodFor: periodFor, paydayOf: paydayOf, go: go, backWatching: function(){ return !!BACK.watcher; } };
 })();
 </script>
 </body>
