@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
-/* 가계부 v0.4 · 설계: 어두운 배너에 여유분을 가장 크게, 그 아래는 이중 테두리 카드, 화면 전환은 아래쪽 알약형 내비 */
+/* 가계부 v0.5 · 설계: 어두운 배너에 여유분을 가장 크게, 그 아래는 이중 테두리 카드, 화면 전환은 아래쪽 알약형 내비 */
 :root{
   --bg:#E9ECF0;--shell:rgba(16,22,30,.045);--shell-line:rgba(16,22,30,.07);--card:#FFFFFF;--ink:#10161E;--muted:#667080;--line:#E4E8ED;
   --accent:#2F55F4;--accent-soft:#E6EBFF;--hero:#11161D;--hero-ink:#F4F6F8;--hero-muted:#8D97A5;--nav:rgba(17,22,29,.94);
@@ -241,7 +241,7 @@ h1,h2,p{margin:0}
         <div class="shell"><div class="core break" id="plan-break"></div></div>
       </section>
       <div class="sum" id="plan-sum"></div>
-      <div class="row" style="padding:0 8px"><span class="sub">가계부 v0.4</span><button class="mini" id="btn-logout" type="button">로그아웃</button></div>
+      <div class="row" style="padding:0 8px"><span class="sub" id="ver"></span><button class="mini" id="btn-logout" type="button">로그아웃</button></div>
     </main>
 
     <main id="view-cal" class="view" hidden>
@@ -293,6 +293,7 @@ h1,h2,p{margin:0}
 <script>
 (function(){
 'use strict';
+var APP_VERSION = '0.5';
 var CFG = { url: 'https:' + '//timiopeghdxndwuxsart.supabase.co', key: 'sb_publishable_LNgNzqlVo1Ii_DUUZm6fNg_VjERzLyE' };
 
 /* ===== MODEL START (계산은 전부 여기서, 화면·저장 코드와 분리) ===== */
@@ -364,7 +365,7 @@ function fmtTime(iso){ var k = new Date(new Date(iso).getTime() + 9 * 3600000); 
 function kindOf(k){ return S.items.filter(function(i){ return i.kind === k; }); }
 function nextSort(arr){ return arr.length ? Math.max.apply(null, arr.map(function(x){ return x.sort || 0; })) + 1 : 0; }
 var toastTimer = null;
-function toast(text){ var el = $('toast'); el.textContent = text; el.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(function(){ el.hidden = true; }, 4200); }
+function toast(text, ms){ var el = $('toast'); el.textContent = text; el.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(function(){ el.hidden = true; }, ms || 4200); }
 function setBusy(on){ UI.busy += on ? 1 : -1; if (UI.busy < 0) UI.busy = 0; $('sync').className = 'sync' + (UI.busy ? ' busy' : ''); }
 function q(builder){ return Promise.resolve(builder).then(function(r){ if (r && r.error) throw r.error; return r ? r.data : null; }); }
 function errText(e){ return (e && e.message) ? e.message : String(e); }
@@ -498,7 +499,7 @@ function startMonth(start, end, salary, flexIds){ return act(async function(){
   if (rows.length) await q(sb.from('month_items').insert(rows));
   await saveSettingsSalary(salary);
   await loadAll();
-  UI.tab = 'home'; setHash('home');
+  UI.tab = 'home';
 }); }
 
 /* ---------- 화면 ---------- */
@@ -678,7 +679,6 @@ function renderNewMonth(){
   S.flexT.forEach(function(t){ h += '<div class="field pick"><input class="check" type="checkbox" id="nm-ck-' + t.id + '" data-nmflex="' + t.id + '"><label for="nm-ck-' + t.id + '">' + esc(t.name) + '</label><span class="amt num" style="text-align:right">' + won(t.amount) + '원</span></div>'; });
   $('nm-flex').innerHTML = h || '<div class="empty">담아둔 항목 없음. 시작한 뒤 이번 달 계획에서 추가</div>';
 }
-function setHash(name){ try { if (location.hash !== '#' + name) location.hash = name; } catch (e) {} }
 function render(){
   var tab = UI.tab;
   if (!S.month) tab = 'newmonth';
@@ -693,7 +693,7 @@ function render(){
   if (tab === 'log') renderLog();
   if (tab === 'newmonth') renderNewMonth();
 }
-function go(tab){ UI.tab = tab; UI.armed = null; UI.entry = null; setHash(tab); render(); window.scrollTo(0, 0); }
+function go(tab){ UI.tab = tab; UI.armed = null; UI.entry = null; render(); window.scrollTo(0, 0); }
 function showGate(which){ $('gate-boot').hidden = which !== 'boot'; $('gate-login').hidden = which !== 'login'; $('app').hidden = which !== 'app'; }
 
 /* ---------- 입력 처리 ---------- */
@@ -780,15 +780,41 @@ $('form-login').addEventListener('submit', function(ev){
     enter();
   }).catch(function(e){ btn.disabled = false; $('login-msg').textContent = '연결 실패: ' + errText(e); });
 });
-window.addEventListener('hashchange', function(){ var t = (location.hash || '#home').slice(1); if (S.month && TABS.indexOf(t) >= 0 && t !== UI.tab) { UI.tab = t; UI.armed = null; render(); } });
-document.addEventListener('visibilitychange', function(){ if (!document.hidden && !$('app').hidden && !UI.busy) { loadAll().then(render).catch(function(){}); } });
+/* ---------- 뒤로가기: 열린 창이 있으면 닫고, 없으면 안내 후 한 번 더 누르면 종료 ---------- */
+var BACK = { armed: false, timer: null, id: String(Date.now()) + Math.random().toString(36).slice(2) };
+try { if (history.state && history.state.guard) history.replaceState(null, ''); } catch (e) {}   // 새로고침 전에 남은 표시는 지움
+function armBack(){ if (BACK.armed) return; BACK.armed = true; try { history.pushState({ guard: BACK.id }, ''); } catch (e) {} }
+['pointerdown', 'keydown'].forEach(function(n){ document.addEventListener(n, armBack, true); });
+function closeOverlay(){
+  if ($('app').hidden) return false;
+  if (UI.openTx || UI.entry || UI.armed) { UI.openTx = null; UI.entry = null; UI.armed = null; render(); return true; }
+  if (UI.tab === 'newmonth' && S.month) { go('home'); return true; }
+  return false;
+}
+window.addEventListener('popstate', function(ev){
+  if (!BACK.armed || (ev.state && ev.state.guard === BACK.id)) return;   // 안내 뒤 제자리로 돌아온 경우는 무시
+  clearTimeout(BACK.timer);
+  if (closeOverlay()) { history.forward(); return; }
+  toast('한 번 더 누르면 종료', 2000);
+  BACK.timer = setTimeout(function(){ history.forward(); }, 2000);   // 2초 안에 다시 누르면 그대로 앱이 닫힘
+});
+/* ---------- 새 버전이 올라오면 스스로 갈아끼움 (GitHub 는 캐시를 지우는 기능이 없어서) ---------- */
+function checkUpdate(){
+  fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; }).then(function(j){
+    if (!j || !j.version || j.version === APP_VERSION) return;
+    var k = 'budget-upd-' + j.version;
+    try { if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, '1'); } catch (e) { return; }
+    location.replace(location.pathname + '?v=' + encodeURIComponent(j.version));
+  }).catch(function(){});
+}
+document.addEventListener('visibilitychange', function(){ if (document.hidden) return; checkUpdate(); if (!$('app').hidden && !UI.busy) { loadAll().then(render).catch(function(){}); } });
 
 /* ---------- 시작 ---------- */
 async function enter(){
   showGate('boot');
   try { await loadAll(); }
   catch (e) { showGate('login'); $('login-msg').textContent = '불러오기 실패: ' + errText(e); return; }
-  var t = (location.hash || '#home').slice(1); UI.tab = TABS.indexOf(t) >= 0 ? t : 'home';
+  UI.tab = 'home';
   showGate('app'); render();
 }
 if (!window.supabase || !window.supabase.createClient) {
@@ -797,7 +823,9 @@ if (!window.supabase || !window.supabase.createClient) {
   sb = window.supabase.createClient(CFG.url, CFG.key);
   sb.auth.getSession().then(function(r){ if (r.data && r.data.session) enter(); else showGate('login'); }).catch(function(){ showGate('login'); });
 }
-window.__budget = { summary: summary, periodFor: periodFor, paydayOf: paydayOf };
+$('ver').textContent = '가계부 v' + APP_VERSION;
+checkUpdate();
+window.__budget = { summary: summary, periodFor: periodFor, paydayOf: paydayOf, go: go };
 })();
 </script>
 </body>
