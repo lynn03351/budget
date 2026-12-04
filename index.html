@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
-/* 가계부 v0.3 · 설계: 어두운 배너에 여유분을 가장 크게, 그 아래는 이중 테두리 카드, 화면 전환은 아래쪽 알약형 내비 */
+/* 가계부 v0.4 · 설계: 어두운 배너에 여유분을 가장 크게, 그 아래는 이중 테두리 카드, 화면 전환은 아래쪽 알약형 내비 */
 :root{
   --bg:#E9ECF0;--shell:rgba(16,22,30,.045);--shell-line:rgba(16,22,30,.07);--card:#FFFFFF;--ink:#10161E;--muted:#667080;--line:#E4E8ED;
   --accent:#2F55F4;--accent-soft:#E6EBFF;--hero:#11161D;--hero-ink:#F4F6F8;--hero-muted:#8D97A5;--nav:rgba(17,22,29,.94);
@@ -126,9 +126,22 @@ h1,h2,p{margin:0}
 .sum .bad{color:#FF9B90}
 @media (max-width:380px){.add{grid-template-columns:1fr 1fr}.add .btn{grid-column:1 / -1}.field,.field.pick{grid-template-columns:1fr 104px}.field.pick{grid-template-columns:auto 1fr 104px}}
 
+/* 달력 */
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.cal-h{font-size:11px;color:var(--muted);text-align:center;padding:2px 0}
+.cal-d{border:1px solid var(--line);background:var(--bg);border-radius:12px;padding:6px 1px;min-height:54px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;min-width:0}
+.cal-d b{font-weight:700}
+.cal-d span{font-size:10.5px;font-weight:700;color:var(--accent);letter-spacing:-0.04em;white-space:nowrap}
+.cal-d.out{visibility:hidden}
+.cal-d.sun b{color:var(--over)}
+.cal-d.today{border-color:var(--ink)}
+.cal-d.sel{background:var(--ink);border-color:var(--ink)}
+.cal-d.sel b,.cal-d.sel span{color:var(--bg)}
+.li .entry{grid-column:1 / -1}
+
 /* 알약형 내비 */
 .nav{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));z-index:10;background:var(--nav);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-radius:999px;padding:6px;display:flex;gap:4px;box-shadow:0 18px 36px -14px rgba(0,0,0,.55),inset 0 0 0 1px rgba(255,255,255,.08)}
-.nav button{border:0;background:transparent;color:#9AA4B2;padding:11px 18px;border-radius:999px;font-weight:700;font-size:14px;white-space:nowrap;transition:background .2s,color .2s}
+.nav button{border:0;background:transparent;color:#9AA4B2;padding:11px 17px;border-radius:999px;font-weight:700;font-size:14px;white-space:nowrap;transition:background .2s,color .2s}
 .nav button[aria-selected="true"]{background:#fff;color:#11161D}
 
 /* 로그인 · 알림 */
@@ -177,19 +190,10 @@ h1,h2,p{margin:0}
       </section>
       <div id="home-banner"></div>
       <section class="sec" id="sec-pending" aria-live="polite"></section>
+      <section class="sec" id="sec-alerts"></section>
       <section class="sec" id="sec-env"></section>
       <section class="sec" id="sec-plans"></section>
       <section class="sec" id="sec-fixed"></section>
-      <section class="sec">
-        <div class="sec-head"><h2>지출 직접 추가</h2><span class="sec-meta">감지가 빠졌을 때</span></div>
-        <div class="shell"><div class="core">
-          <form class="add" id="form-add">
-            <input class="input" id="add-name" type="text" placeholder="어디서" autocomplete="off">
-            <input class="input r" id="add-amt" type="text" inputmode="numeric" placeholder="금액" autocomplete="off">
-            <button class="btn" type="submit">추가</button>
-          </form>
-        </div></div>
-      </section>
     </main>
 
     <main id="view-plan" class="view" hidden>
@@ -237,7 +241,16 @@ h1,h2,p{margin:0}
         <div class="shell"><div class="core break" id="plan-break"></div></div>
       </section>
       <div class="sum" id="plan-sum"></div>
-      <div class="row" style="padding:0 8px"><span class="sub">가계부 v0.3</span><button class="mini" id="btn-logout" type="button">로그아웃</button></div>
+      <div class="row" style="padding:0 8px"><span class="sub">가계부 v0.4</span><button class="mini" id="btn-logout" type="button">로그아웃</button></div>
+    </main>
+
+    <main id="view-cal" class="view" hidden>
+      <section class="sec">
+        <div class="sec-head"><h2>달력</h2><span class="sec-meta" id="cal-meta"></span></div>
+        <div class="shell"><div class="core" id="cal-grid"></div></div>
+        <p class="hint">날짜를 누르면 그날 내역이 아래에 나옴. 지출 아님으로 분류한 건 합계에서 빠짐.</p>
+      </section>
+      <section class="sec" id="cal-day"></section>
     </main>
 
     <main id="view-log" class="view" hidden>
@@ -268,7 +281,8 @@ h1,h2,p{margin:0}
 
     <nav class="nav" role="tablist" aria-label="화면 전환" id="nav">
       <button role="tab" id="tab-home" data-tab="home" aria-selected="true">홈</button>
-      <button role="tab" id="tab-plan" data-tab="plan" aria-selected="false">이번 달 계획</button>
+      <button role="tab" id="tab-plan" data-tab="plan" aria-selected="false">계획</button>
+      <button role="tab" id="tab-cal" data-tab="cal" aria-selected="false">달력</button>
       <button role="tab" id="tab-log" data-tab="log" aria-selected="false">내역</button>
     </nav>
   </div>
@@ -332,9 +346,9 @@ function periodFor(todayYmd, payday){
 /* ===== MODEL END ===== */
 
 var sb = null;
-var S = { settings: null, fixedT: [], envT: [], flexT: [], month: null, items: [], tx: [] };
-var UI = { tab: 'home', openTx: null, armed: null, busy: 0 };
-var TABS = ['home', 'plan', 'log', 'newmonth'];
+var S = { settings: null, fixedT: [], envT: [], flexT: [], month: null, items: [], tx: [], alerts: [] };
+var UI = { tab: 'home', openTx: null, armed: null, entry: null, calDay: null, busy: 0 };
+var TABS = ['home', 'plan', 'cal', 'log', 'newmonth'];
 var DOW = ['일', '월', '화', '수', '목', '금', '토'];
 var TPL = { fixed: 'fixed_items', env: 'envelopes', plan: 'flex_items' };
 
@@ -344,6 +358,8 @@ function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(
 function find(arr, id){ for (var i = 0; i < arr.length; i++) if (arr[i].id === id) return arr[i]; return null; }
 function todayKST(){ return toYmd(new Date(Date.now() + 9 * 3600000)); }
 function fmtDay(ymd){ var p = ymdParts(ymd); return p[1] + '/' + p[2] + '(' + DOW[dow(ymd)] + ')'; }
+function ymdOfTx(t){ return toYmd(new Date(new Date(t.occurred_at).getTime() + 9 * 3600000)); }
+function shortWon(n){ if (n < 10000) return won(n); var m = n / 10000; return (m < 10 ? Math.round(m * 10) / 10 : Math.round(m)) + '만'; }
 function fmtTime(iso){ var k = new Date(new Date(iso).getTime() + 9 * 3600000); return (k.getUTCMonth() + 1) + '/' + k.getUTCDate() + ' ' + pad(k.getUTCHours()) + ':' + pad(k.getUTCMinutes()); }
 function kindOf(k){ return S.items.filter(function(i){ return i.kind === k; }); }
 function nextSort(arr){ return arr.length ? Math.max.apply(null, arr.map(function(x){ return x.sort || 0; })) + 1 : 0; }
@@ -371,6 +387,9 @@ async function loadAll(){
     ]);
     S.items = rr[0] || []; S.tx = rr[1] || [];
   } else { S.items = []; S.tx = []; }
+  /* 못 읽은 알림: 알림 받는 창구(SQL)를 아직 안 만들었으면 조용히 건너뜀 */
+  try { S.alerts = (await q(sb.from('alerts').select('*').eq('status', 'unparsed').order('created_at', { ascending: false }))) || []; }
+  catch (e) { S.alerts = []; }
 }
 /* 저장 공통: 실패하면 알림을 띄우고 서버 상태로 되돌림 */
 async function act(fn, noRender){
@@ -387,9 +406,20 @@ function assignTx(id, kind, itemId){ return act(async function(){
   var t = find(S.tx, id); if (t) { t.target_kind = patch.target_kind; t.month_item_id = patch.month_item_id; }
   UI.openTx = null;
 }); }
-function addTx(name, amount){ return act(async function(){
-  var row = await q(sb.from('transactions').insert({ amount: amount, merchant: name || '직접 입력', source: '직접 추가', occurred_at: new Date().toISOString() }).select().single());
-  S.tx.unshift(row); UI.openTx = row.id;
+function addTx(name, amount, target){ return act(async function(){
+  var row = await q(sb.from('transactions').insert({ amount: amount, merchant: name || '직접 입력', source: '직접 추가', occurred_at: new Date().toISOString(),
+    target_kind: target ? target.kind : null, month_item_id: (target && target.kind === 'item') ? target.id : null }).select().single());
+  S.tx.unshift(row); if (!target) UI.openTx = row.id;
+}); }
+function alertToTx(alertId, name, amount){ return act(async function(){
+  var a = find(S.alerts, alertId); if (!a) return;
+  var row = await q(sb.from('transactions').insert({ amount: amount, merchant: name || a.title, source: a.app || '알림', occurred_at: a.created_at }).select().single());
+  await q(sb.from('alerts').update({ status: 'parsed', transaction_id: row.id }).eq('id', alertId));
+  S.tx.unshift(row); S.alerts = S.alerts.filter(function(x){ return x.id !== alertId; }); UI.openTx = row.id;
+}); }
+function ignoreAlert(alertId){ return act(async function(){
+  await q(sb.from('alerts').update({ status: 'ignored' }).eq('id', alertId));
+  S.alerts = S.alerts.filter(function(x){ return x.id !== alertId; });
 }); }
 function deleteTx(id){ return act(async function(){
   await q(sb.from('transactions').delete().eq('id', id));
@@ -473,6 +503,15 @@ function startMonth(start, end, salary, flexIds){ return act(async function(){
 
 /* ---------- 화면 ---------- */
 function shell(inner){ return '<div class="shell"><div class="core">' + inner + '</div></div>'; }
+function entryForm(key){ return '<form class="add" data-entry="' + key + '"><input class="input" id="en-name" type="text" placeholder="어디서 (선택)" autocomplete="off"><input class="input r" id="en-amt" type="text" inputmode="numeric" placeholder="금액" autocomplete="off"><button class="btn" type="submit">적용</button></form>'; }
+function entryBtn(key, label){ return '<button class="mini" data-act="entry" data-key="' + key + '">' + (label || '지출 입력') + '</button>'; }
+function txRow(t, withActions){
+  var pend = isPending(t);
+  return '<div class="li"><div class="li-main"><span class="name">' + esc(t.merchant) + '</span><span class="badge ' + (pend ? 'new' : 'ok') + '">' + esc(targetLabel(t)) + '</span></div>'
+    + '<div class="amt num">' + won(t.amount) + '원</div>'
+    + '<div class="sub">' + esc(t.source) + ' · ' + fmtTime(t.occurred_at) + (t.memo ? ' · ' + esc(t.memo) : '') + '</div>'
+    + (withActions ? '<div class="li-actions">' + (pend ? '' : '<button class="mini" data-act="unassign" data-tx="' + t.id + '">다시 분류</button>') + delBtn('del-tx', t.id) + '</div>' : '') + '</div>';
+}
 function renderHome(){
   var sm = summary(S), h = '', today = todayKST();
   $('h-free').textContent = won(sm.freeLeft);
@@ -507,15 +546,30 @@ function renderHome(){
   });
   $('sec-pending').innerHTML = h;
 
-  h = '<div class="sec-head"><h2>쓰면서 줄어드는 한도</h2><span class="sec-meta">결제할 때마다 차감</span></div>';
+  h = '';
+  if (S.alerts.length) {
+    h = '<div class="sec-head"><h2>금액을 못 읽은 알림</h2><span class="sec-meta">' + S.alerts.length + '건</span></div>';
+    S.alerts.forEach(function(a){
+      var key = 'alert:' + a.id;
+      h += shell('<div class="row"><span class="name">' + esc(a.title) + '</span><span class="badge new">확인 필요</span></div>'
+        + '<div class="sub">' + esc(a.app) + ' · ' + fmtTime(a.created_at) + (a.body ? ' · ' + esc(a.body) : '') + '</div>'
+        + (UI.entry === key ? entryForm(key) : '<div class="li-actions">' + entryBtn(key, '금액 넣고 지출로') + '<button class="mini" data-act="alert-ignore" data-id="' + a.id + '">지출 아님</button></div>'));
+    });
+  }
+  $('sec-alerts').innerHTML = h;
+
+  h = '<div class="sec-head"><h2>한도와 여유분</h2><span class="sec-meta">쓸 때마다 차감</span></div>';
   var envs = kindOf('env');
-  if (!envs.length) h += shell('<div class="empty">이번 달 계획에서 한도를 추가해줘</div>');
   envs.forEach(function(e){
     var sp = spentOn(S, e.id), left = e.amount - sp, pct = e.amount > 0 ? Math.min(100, sp / e.amount * 100) : 0, over = left < 0;
     h += shell('<div class="row"><span class="name">' + esc(e.name) + '</span>' + (over ? '<span class="badge over">한도 초과</span>' : '<span class="amt num">' + won(left) + '원</span>') + '</div>'
       + '<div class="bar' + (over ? ' is-over' : '') + '"><i style="width:' + pct.toFixed(1) + '%"></i></div>'
-      + '<div class="trio"><div>한도<b class="num">' + won(e.amount) + '</b></div><div>쓴 돈<b class="num">' + won(sp) + '</b></div><div class="left' + (over ? ' is-over' : '') + '">남은 돈<b class="num">' + won(left) + '</b></div></div>');
+      + '<div class="trio"><div>한도<b class="num">' + won(e.amount) + '</b></div><div>쓴 돈<b class="num">' + won(sp) + '</b></div><div class="left' + (over ? ' is-over' : '') + '">남은 돈<b class="num">' + won(left) + '</b></div></div>'
+      + (UI.entry === 'item:' + e.id ? entryForm('item:' + e.id) : '<div class="li-actions">' + entryBtn('item:' + e.id) + '</div>'));
   });
+  h += shell('<div class="row"><span class="name">여유분</span><span class="amt num">' + won(sm.freeLeft) + '원</span></div>'
+    + '<div class="trio"><div>처음 여유분<b class="num">' + won(sm.freeTotal) + '</b></div><div>쓴 돈<b class="num">' + won(sm.freeSpent) + '</b></div><div class="left' + (sm.freeLeft < 0 ? ' is-over' : '') + '">남은 돈<b class="num">' + won(sm.freeLeft) + '</b></div></div>'
+    + (UI.entry === 'free' ? entryForm('free') : '<div class="li-actions">' + entryBtn('free') + '</div>'));
   $('sec-env').innerHTML = h;
 
   var plans = kindOf('plan');
@@ -529,7 +583,8 @@ function renderHome(){
       h += '<div class="li' + (p.closed ? ' is-done' : '') + '"><div class="li-main"><span class="name">' + esc(p.name) + '</span>' + badge + '</div>'
         + '<div class="amt num">' + won(p.closed ? sp : left) + '원</div>'
         + '<div class="sub">' + (p.closed ? '계획 ' + won(p.amount) + '원 중 ' + won(sp) + '원 사용 · 남은 ' + won(Math.max(0, left)) + '원은 여유분으로 돌아감' : '계획 ' + won(p.amount) + '원 · 쓴 돈 ' + won(sp) + '원 · 위 금액이 남은 돈') + '</div>'
-        + '<div class="li-actions"><button class="mini" data-act="plan-close" data-id="' + p.id + '">' + btn + '</button></div></div>';
+        + (UI.entry === 'item:' + p.id ? '<div class="entry">' + entryForm('item:' + p.id) + '</div>' : '')
+        + '<div class="li-actions">' + (p.closed || UI.entry === 'item:' + p.id ? '' : entryBtn('item:' + p.id)) + '<button class="mini" data-act="plan-close" data-id="' + p.id + '">' + btn + '</button></div></div>';
     });
     h += '</div></div>';
   } else { h += shell('<div class="empty">이번 달 계획에서 담은 항목 없음</div>'); }
@@ -591,15 +646,24 @@ function targetLabel(t){
   var it = find(S.items, t.month_item_id); return it ? it.name : '분류 전';
 }
 function renderLog(){
-  var h = '';
-  S.tx.forEach(function(t){
-    var pend = isPending(t);
-    h += '<div class="li"><div class="li-main"><span class="name">' + esc(t.merchant) + '</span><span class="badge ' + (pend ? 'new' : 'ok') + '">' + esc(targetLabel(t)) + '</span></div>'
-      + '<div class="amt num">' + won(t.amount) + '원</div>'
-      + '<div class="sub">' + esc(t.source) + ' · ' + fmtTime(t.occurred_at) + (t.memo ? ' · ' + esc(t.memo) : '') + '</div>'
-      + '<div class="li-actions">' + (pend ? '' : '<button class="mini" data-act="unassign" data-tx="' + t.id + '">다시 분류</button>') + delBtn('del-tx', t.id) + '</div></div>';
-  });
-  $('log-list').innerHTML = h || '<div class="empty">아직 지출 없음</div>';
+  $('log-list').innerHTML = S.tx.map(function(t){ return txRow(t, true); }).join('') || '<div class="empty">아직 지출 없음</div>';
+}
+function renderCal(){
+  var today = todayKST(), start = S.month.start_date, end = S.month.end_date, by = {}, total = 0, n = 0;
+  S.tx.forEach(function(t){ if (t.target_kind === 'none') return; var d = ymdOfTx(t); by[d] = (by[d] || 0) + t.amount; total += t.amount; n += 1; });
+  $('cal-meta').textContent = n + '건 · ' + won(total) + '원';
+  if (!UI.calDay || UI.calDay < start || UI.calDay > end) UI.calDay = (today >= start && today <= end) ? today : start;
+  var first = addDays(start, -dow(start)), last = addDays(end, 6 - dow(end)), h = '<div class="cal">';
+  DOW.forEach(function(w){ h += '<div class="cal-h">' + w + '</div>'; });
+  for (var d = first; d <= last; d = addDays(d, 1)) {
+    if (d < start || d > end) { h += '<div class="cal-d out"></div>'; continue; }
+    var p = ymdParts(d), label = (d === start || p[2] === 1) ? p[1] + '/' + p[2] : String(p[2]);
+    h += '<button type="button" class="cal-d' + (dow(d) === 0 ? ' sun' : '') + (d === today ? ' today' : '') + (d === UI.calDay ? ' sel' : '') + '" data-act="cal-day" data-day="' + d + '" aria-label="' + fmtDay(d) + (by[d] ? ' ' + won(by[d]) + '원' : ' 쓴 돈 없음') + '"><b>' + label + '</b>' + (by[d] ? '<span class="num">' + shortWon(by[d]) + '</span>' : '') + '</button>';
+  }
+  $('cal-grid').innerHTML = h + '</div>';
+  var list = S.tx.filter(function(t){ return ymdOfTx(t) === UI.calDay; });
+  $('cal-day').innerHTML = '<div class="sec-head"><h2>' + fmtDay(UI.calDay) + '</h2><span class="sec-meta">' + (by[UI.calDay] ? won(by[UI.calDay]) + '원' : '쓴 돈 없음') + '</span></div>'
+    + (list.length ? '<div class="shell"><div class="core flush">' + list.map(function(t){ return txRow(t, false); }).join('') + '</div></div>' : '');
 }
 function renderNewMonth(){
   var payday = (S.settings && S.settings.payday) || 5, per = periodFor(todayKST(), payday);
@@ -625,10 +689,11 @@ function render(){
   $('top-period').textContent = S.month ? fmtDay(S.month.start_date) + ' ~ ' + fmtDay(S.month.end_date) : '';
   if (tab === 'home') renderHome();
   if (tab === 'plan') renderPlan();
+  if (tab === 'cal') renderCal();
   if (tab === 'log') renderLog();
   if (tab === 'newmonth') renderNewMonth();
 }
-function go(tab){ UI.tab = tab; UI.armed = null; setHash(tab); render(); window.scrollTo(0, 0); }
+function go(tab){ UI.tab = tab; UI.armed = null; UI.entry = null; setHash(tab); render(); window.scrollTo(0, 0); }
 function showGate(which){ $('gate-boot').hidden = which !== 'boot'; $('gate-login').hidden = which !== 'login'; $('app').hidden = which !== 'app'; }
 
 /* ---------- 입력 처리 ---------- */
@@ -648,6 +713,9 @@ document.addEventListener('click', function(ev){
   }
   UI.armed = null;
   if (a === 'open') { UI.openTx = b.dataset.tx; render(); }
+  if (a === 'entry') { UI.entry = b.dataset.key; render(); var en = $('en-amt'); if (en) en.focus(); }
+  if (a === 'alert-ignore') ignoreAlert(id);
+  if (a === 'cal-day') { UI.calDay = b.dataset.day; render(); }
   if (a === 'assign') assignTx(b.dataset.tx, b.dataset.kind, id || null);
   if (a === 'unassign') assignTx(b.dataset.tx, null, null);
   if (a === 'plan-close') toggleFlag(id, 'closed');
@@ -684,7 +752,16 @@ function bindAdd(formId, nameId, amtId, handler, needName){
     handler(name, amt);
   });
 }
-bindAdd('form-add', 'add-name', 'add-amt', function(name, amt){ addTx(name, amt).then(function(){ $('sec-pending').scrollIntoView({ block: 'start' }); }); }, false);
+document.addEventListener('submit', function(ev){
+  var key = ev.target.dataset && ev.target.dataset.entry; if (!key) return;
+  ev.preventDefault();
+  var name = $('en-name').value.trim(), amt = parseWon($('en-amt').value);
+  if (!amt) { $('en-amt').focus(); return; }
+  UI.entry = null;
+  if (key === 'free') addTx(name, amt, { kind: 'free' });
+  else if (key.indexOf('item:') === 0) addTx(name, amt, { kind: 'item', id: key.slice(5) });
+  else if (key.indexOf('alert:') === 0) alertToTx(key.slice(6), name, amt);
+});
 bindAdd('form-fixed', 'fixed-name', 'fixed-amt', function(name, amt){ var v = $('fixed-var').checked; $('fixed-var').checked = false; addItem('fixed', name, amt, v); }, true);
 bindAdd('form-env', 'env-name', 'env-amt', function(name, amt){ addItem('env', name, amt, false); }, true);
 bindAdd('form-flex', 'flex-name', 'flex-amt', function(name, amt){ addItem('plan', name, amt, false); }, true);
