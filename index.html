@@ -11,16 +11,16 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
-/* 가계부 v0.7 · 설계: 어두운 배너에 여유분을 가장 크게, 그 아래는 이중 테두리 카드, 화면 전환은 아래쪽 알약형 내비 */
+/* 가계부 v0.8 · 설계: 어두운 배너에 여유분을 가장 크게, 그 아래는 이중 테두리 카드, 화면 전환은 아래쪽 알약형 내비 */
 :root{
   --bg:#E9ECF0;--shell:rgba(16,22,30,.045);--shell-line:rgba(16,22,30,.07);--card:#FFFFFF;--ink:#10161E;--muted:#667080;--line:#E4E8ED;
-  --accent:#2F55F4;--accent-soft:#E6EBFF;--hero:#11161D;--hero-ink:#F4F6F8;--hero-muted:#8D97A5;--nav:rgba(17,22,29,.94);
+  --accent:#2F55F4;--accent-soft:#E6EBFF;--on-accent:#FFFFFF;--hero:#11161D;--hero-ink:#F4F6F8;--hero-muted:#8D97A5;--nav:rgba(17,22,29,.94);
   --warn:#A96300;--warn-soft:#FFF0D6;--over:#D2382C;--ok:#0B8463;--ok-soft:#DCF3EB;
   --font:"Pretendard Variable",Pretendard,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
 }
 @media (prefers-color-scheme:dark){:root{color-scheme:dark;
   --bg:#0B0E12;--shell:rgba(255,255,255,.04);--shell-line:rgba(255,255,255,.07);--card:#151A21;--ink:#EEF1F4;--muted:#8C96A3;--line:#232A33;
-  --accent:#7C96FF;--accent-soft:#1B2447;--hero:#1A2029;--hero-ink:#F4F6F8;--hero-muted:#8D97A5;--nav:rgba(30,37,46,.96);
+  --accent:#7C96FF;--accent-soft:#1B2447;--on-accent:#0B1020;--hero:#1A2029;--hero-ink:#F4F6F8;--hero-muted:#8D97A5;--nav:rgba(30,37,46,.96);
   --warn:#F0B35A;--warn-soft:#3A2B10;--over:#FF8A7E;--ok:#4FD1A9;--ok-soft:#12332A}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0}
@@ -79,7 +79,7 @@ h1,h2,p{margin:0}
 .btn{border:0;background:var(--ink);color:var(--bg);border-radius:999px;padding:11px 18px;font-weight:700;white-space:nowrap;transition:transform .15s}
 .btn:active{transform:scale(.97)}
 .btn.wide{width:100%}
-.btn.accent{background:var(--accent);color:#fff}
+.btn.accent{background:var(--accent);color:var(--on-accent)}
 .mini{border:1px solid var(--line);background:transparent;border-radius:999px;padding:5px 11px;font-size:12px;font-weight:600;color:var(--muted)}
 .mini.danger{border-color:var(--over);color:var(--over)}
 .pick-label{font-size:12px;font-weight:600;color:var(--muted);margin-top:4px}
@@ -147,12 +147,15 @@ h1,h2,p{margin:0}
 /* 아래에서 올라오는 분류 창 */
 .sheet-wrap{position:fixed;inset:0;z-index:30;display:flex;align-items:flex-end;justify-content:center}
 .sheet-bg{position:absolute;inset:0;background:rgba(10,14,20,.52);animation:fade .2s}
-.sheet{position:relative;width:100%;max-width:480px;max-height:84vh;overflow-y:auto;background:var(--card);border-radius:28px 28px 0 0;padding:10px 18px calc(20px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;animation:rise .26s cubic-bezier(.2,.8,.2,1);box-shadow:0 -18px 40px -22px rgba(0,0,0,.6)}
+.sheet{position:relative;width:100%;max-width:480px;max-height:84vh;overflow-y:auto;background:var(--card);border-radius:28px 28px 0 0;padding:10px 18px 0;display:flex;flex-direction:column;gap:12px;animation:rise .26s cubic-bezier(.2,.8,.2,1);box-shadow:0 -18px 40px -22px rgba(0,0,0,.6)}
 .sheet-grip{width:40px;height:4px;border-radius:999px;background:var(--line);margin:2px auto 4px;flex:none}
 .sheet-body{display:flex;flex-direction:column;gap:10px}
 .sheet-title{font-size:18px;font-weight:750;letter-spacing:-0.02em;min-width:0;overflow-wrap:anywhere}
 .chip.on{border-color:var(--accent);background:var(--accent-soft)}
 .chip.on b::after{content:" · 지금";font-weight:600;font-size:11.5px;color:var(--accent)}
+.chip.sel{background:var(--accent);border-color:var(--accent);color:var(--on-accent);border-style:solid}
+.chip.sel span,.chip.sel b::after{color:var(--on-accent);opacity:.85}
+.sheet-foot{position:sticky;bottom:0;background:var(--card);padding:10px 0 calc(18px + env(safe-area-inset-bottom));margin-top:2px}
 .btn.soft{background:var(--line);color:var(--ink)}
 @keyframes rise{from{transform:translateY(100%)}}
 @keyframes fade{from{opacity:0}}
@@ -313,7 +316,7 @@ h1,h2,p{margin:0}
 <script>
 (function(){
 'use strict';
-var APP_VERSION = '0.7';
+var APP_VERSION = '0.8';
 var CFG = { url: 'https:' + '//timiopeghdxndwuxsart.supabase.co', key: 'sb_publishable_LNgNzqlVo1Ii_DUUZm6fNg_VjERzLyE' };
 
 /* ===== MODEL START (계산은 전부 여기서, 화면·저장 코드와 분리) ===== */
@@ -368,7 +371,7 @@ function periodFor(todayYmd, payday){
 
 var sb = null;
 var S = { settings: null, fixedT: [], envT: [], flexT: [], month: null, items: [], tx: [], alerts: [] };
-var UI = { tab: 'home', openTx: null, armed: null, entry: null, calDay: null, busy: 0 };
+var UI = { tab: 'home', openTx: null, pick: null, armed: null, entry: null, calDay: null, busy: 0 };
 var TABS = ['home', 'plan', 'cal', 'log', 'newmonth'];
 var DOW = ['일', '월', '화', '수', '목', '금', '토'];
 var TPL = { fixed: 'fixed_items', env: 'envelopes', plan: 'flex_items' };
@@ -533,31 +536,38 @@ function txRow(t, mode){
     + '<div class="sub">' + esc(t.source) + ' · ' + fmtTime(t.occurred_at) + (t.memo ? ' · ' + esc(t.memo) : '') + '</div>'
     + '<div class="li-actions"><button class="mini" data-act="open" data-tx="' + t.id + '">' + (pend ? '분류하기' : '다시 분류') + '</button>' + (mode === 'log' ? delBtn('del-tx', t.id) : '') + '</div></div>';
 }
-/* 분류 창: 홈·내역·달력 어디서든 같은 창 */
+/* 분류 창: 홈·내역·달력 어디서든 같은 창. 카테고리를 누르면 선택만 되고, 수정 버튼을 눌러야 적용됨 */
 function renderSheet(){
   var el = $('sheet'), t = UI.openTx ? find(S.tx, UI.openTx) : null;
-  if (!t || $('app').hidden) { UI.openTx = null; el.hidden = true; $('sheet-body').innerHTML = ''; document.body.style.overflow = ''; return; }
-  var sm = summary(S), pend = isPending(t), cur = pend ? null : (t.target_kind === 'item' ? t.month_item_id : t.target_kind);
-  var chip = function(kind, id, name, left){
-    var on = kind === 'item' ? cur === id : cur === kind;
-    return '<button class="chip' + (on ? ' on' : '') + '" data-act="assign" data-tx="' + t.id + '" data-kind="' + kind + '"' + (id ? ' data-id="' + id + '"' : '') + '><b>' + esc(name) + '</b><span>남은 돈 ' + won(left) + '원</span></button>';
+  if (!t || $('app').hidden) { UI.openTx = null; UI.pick = null; el.hidden = true; $('sheet-body').innerHTML = ''; document.body.style.overflow = ''; return; }
+  var sm = summary(S), pend = isPending(t), cur = pend ? 'unassign' : (t.target_kind === 'item' ? 'item:' + t.month_item_id : t.target_kind);
+  if (UI.pick === cur) UI.pick = null;
+  var chip = function(key, name, sub, ghost){
+    return '<button class="chip' + (ghost ? ' ghost' : '') + (cur === key && !pend ? ' on' : '') + (UI.pick === key ? ' sel' : '') + '" data-act="pick" data-key="' + key + '" aria-pressed="' + (UI.pick === key) + '"><b>' + esc(name) + '</b><span>' + sub + '</span></button>';
   };
   var h = '<div class="row"><h2 class="sheet-title" id="sheet-title">' + esc(t.merchant) + '</h2><span class="amt num">' + won(t.amount) + '원</span></div>'
-    + '<div class="sub">' + esc(t.source) + ' · ' + fmtTime(t.occurred_at) + ' · 어디서 뺄지 선택</div>'
+    + '<div class="sub">' + esc(t.source) + ' · ' + fmtTime(t.occurred_at) + ' · 어디서 뺄지 고른 뒤 수정</div>'
     + '<div class="pick-label">한도와 여유분</div><div class="chips">';
-  kindOf('env').forEach(function(e){ h += chip('item', e.id, e.name, e.amount - spentOn(S, e.id)); });
-  h += chip('free', null, '여유분', sm.freeLeft) + '</div>';
-  var plans = kindOf('plan').filter(function(p){ return !p.closed || p.id === cur; });
+  kindOf('env').forEach(function(e){ h += chip('item:' + e.id, e.name, '남은 돈 ' + won(e.amount - spentOn(S, e.id)) + '원'); });
+  h += chip('free', '여유분', '남은 돈 ' + won(sm.freeLeft) + '원') + '</div>';
+  var plans = kindOf('plan').filter(function(p){ return !p.closed || 'item:' + p.id === cur; });
   if (plans.length) {
     h += '<div class="pick-label">이번 달 계획 지출</div><div class="chips">';
-    plans.forEach(function(p){ h += chip('item', p.id, p.name, p.amount - spentOn(S, p.id)); });
+    plans.forEach(function(p){ h += chip('item:' + p.id, p.name, '남은 돈 ' + won(p.amount - spentOn(S, p.id)) + '원'); });
     h += '</div>';
   }
-  h += '<div class="pick-label">그 밖에</div><div class="chips"><button class="chip ghost' + (cur === 'none' ? ' on' : '') + '" data-act="assign" data-tx="' + t.id + '" data-kind="none"><b>지출 아님</b><span>내 계좌 간 이체 등</span></button>'
-    + (pend ? '' : '<button class="chip ghost" data-act="unassign" data-tx="' + t.id + '"><b>분류 전으로</b><span>나중에 다시 고르기</span></button>') + '</div>'
-    + '<button class="btn soft wide" data-act="sheet-close" type="button">닫기</button>';
+  h += '<div class="pick-label">그 밖에</div><div class="chips">' + chip('none', '지출 아님', '내 계좌 간 이체 등', true)
+    + (pend ? '' : chip('unassign', '분류 전으로', '나중에 다시 고르기', true)) + '</div>'
+    + '<div class="sheet-foot">' + (UI.pick ? '<button class="btn accent wide" data-act="sheet-apply" type="button">수정</button>' : '<button class="btn soft wide" data-act="sheet-close" type="button">닫기</button>') + '</div>';
   $('sheet-body').innerHTML = h;
   if (el.hidden) { el.hidden = false; document.body.style.overflow = 'hidden'; }
+}
+function applyPick(){
+  var id = UI.openTx, key = UI.pick; if (!id || !key) return;
+  UI.pick = null;
+  if (key === 'unassign') return assignTx(id, null, null);
+  if (key.indexOf('item:') === 0) return assignTx(id, 'item', key.slice(5));
+  return assignTx(id, key, null);
 }
 function renderHome(){
   var sm = summary(S), h = '', today = todayKST();
@@ -746,13 +756,13 @@ document.addEventListener('click', function(ev){
     return;
   }
   UI.armed = null;
-  if (a === 'open') { UI.openTx = b.dataset.tx; render(); }
-  if (a === 'sheet-close') { UI.openTx = null; render(); }
+  if (a === 'open') { UI.openTx = b.dataset.tx; UI.pick = null; render(); }
+  if (a === 'sheet-close') { UI.openTx = null; UI.pick = null; render(); }
+  if (a === 'pick') { UI.pick = (UI.pick === b.dataset.key) ? null : b.dataset.key; renderSheet(); }
+  if (a === 'sheet-apply') applyPick();
   if (a === 'entry') { UI.entry = b.dataset.key; render(); var en = $('en-amt'); if (en) en.focus(); }
   if (a === 'alert-ignore') ignoreAlert(id);
   if (a === 'cal-day') { UI.calDay = b.dataset.day; render(); }
-  if (a === 'assign') assignTx(b.dataset.tx, b.dataset.kind, id || null);
-  if (a === 'unassign') assignTx(b.dataset.tx, null, null);
   if (a === 'plan-close') toggleFlag(id, 'closed');
   if (a === 'fixed-paid') toggleFlag(id, 'paid');
   if (a === 'go-newmonth') go('newmonth');
@@ -820,7 +830,7 @@ var BACK = { armed: false, timer: null, watcher: null, id: String(Date.now()) + 
 try { if (history.state && history.state.guard) history.replaceState(null, ''); } catch (e) {}   // 예전 방식이 남긴 표시는 지움
 function closeOverlay(){
   if ($('app').hidden) return false;
-  if (UI.openTx || UI.entry || UI.armed) { UI.openTx = null; UI.entry = null; UI.armed = null; render(); return true; }
+  if (UI.openTx || UI.entry || UI.armed) { UI.openTx = null; UI.pick = null; UI.entry = null; UI.armed = null; render(); return true; }
   if (UI.tab === 'newmonth' && S.month) { go('home'); return true; }
   return false;
 }
