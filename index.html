@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
-/* 가계부 v0.6 · 설계: 어두운 배너에 여유분을 가장 크게, 그 아래는 이중 테두리 카드, 화면 전환은 아래쪽 알약형 내비 */
+/* 가계부 v0.7 · 설계: 어두운 배너에 여유분을 가장 크게, 그 아래는 이중 테두리 카드, 화면 전환은 아래쪽 알약형 내비 */
 :root{
   --bg:#E9ECF0;--shell:rgba(16,22,30,.045);--shell-line:rgba(16,22,30,.07);--card:#FFFFFF;--ink:#10161E;--muted:#667080;--line:#E4E8ED;
   --accent:#2F55F4;--accent-soft:#E6EBFF;--hero:#11161D;--hero-ink:#F4F6F8;--hero-muted:#8D97A5;--nav:rgba(17,22,29,.94);
@@ -144,6 +144,19 @@ h1,h2,p{margin:0}
 .nav button{border:0;background:transparent;color:#9AA4B2;padding:11px 17px;border-radius:999px;font-weight:700;font-size:14px;white-space:nowrap;transition:background .2s,color .2s}
 .nav button[aria-selected="true"]{background:#fff;color:#11161D}
 
+/* 아래에서 올라오는 분류 창 */
+.sheet-wrap{position:fixed;inset:0;z-index:30;display:flex;align-items:flex-end;justify-content:center}
+.sheet-bg{position:absolute;inset:0;background:rgba(10,14,20,.52);animation:fade .2s}
+.sheet{position:relative;width:100%;max-width:480px;max-height:84vh;overflow-y:auto;background:var(--card);border-radius:28px 28px 0 0;padding:10px 18px calc(20px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;animation:rise .26s cubic-bezier(.2,.8,.2,1);box-shadow:0 -18px 40px -22px rgba(0,0,0,.6)}
+.sheet-grip{width:40px;height:4px;border-radius:999px;background:var(--line);margin:2px auto 4px;flex:none}
+.sheet-body{display:flex;flex-direction:column;gap:10px}
+.sheet-title{font-size:18px;font-weight:750;letter-spacing:-0.02em;min-width:0;overflow-wrap:anywhere}
+.chip.on{border-color:var(--accent);background:var(--accent-soft)}
+.chip.on b::after{content:" · 지금";font-weight:600;font-size:11.5px;color:var(--accent)}
+.btn.soft{background:var(--line);color:var(--ink)}
+@keyframes rise{from{transform:translateY(100%)}}
+@keyframes fade{from{opacity:0}}
+
 /* 로그인 · 알림 */
 .gate{min-height:72vh;display:flex;flex-direction:column;justify-content:center;gap:18px}
 .gate h1{font-size:30px;font-weight:800;letter-spacing:-0.04em}
@@ -254,7 +267,7 @@ h1,h2,p{margin:0}
     </main>
 
     <main id="view-log" class="view" hidden>
-      <p class="hint">감지되거나 직접 넣은 지출 전체. 잘못 고른 건 여기서 다시 분류.</p>
+      <p class="hint">감지되거나 직접 넣은 지출 전체. 분류하기나 다시 분류를 누르면 아래에서 선택 창이 올라옴.</p>
       <div class="shell"><div class="core flush" id="log-list"></div></div>
     </main>
 
@@ -287,13 +300,20 @@ h1,h2,p{margin:0}
     </nav>
   </div>
 </div>
+<div class="sheet-wrap" id="sheet" hidden>
+  <div class="sheet-bg" data-act="sheet-close"></div>
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+    <div class="sheet-grip"></div>
+    <div class="sheet-body" id="sheet-body"></div>
+  </section>
+</div>
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 (function(){
 'use strict';
-var APP_VERSION = '0.6';
+var APP_VERSION = '0.7';
 var CFG = { url: 'https:' + '//timiopeghdxndwuxsart.supabase.co', key: 'sb_publishable_LNgNzqlVo1Ii_DUUZm6fNg_VjERzLyE' };
 
 /* ===== MODEL START (계산은 전부 여기서, 화면·저장 코드와 분리) ===== */
@@ -506,12 +526,38 @@ function startMonth(start, end, salary, flexIds){ return act(async function(){
 function shell(inner){ return '<div class="shell"><div class="core">' + inner + '</div></div>'; }
 function entryForm(key){ return '<form class="add" data-entry="' + key + '"><input class="input" id="en-name" type="text" placeholder="어디서 (선택)" autocomplete="off"><input class="input r" id="en-amt" type="text" inputmode="numeric" placeholder="금액" autocomplete="off"><button class="btn" type="submit">적용</button></form>'; }
 function entryBtn(key, label){ return '<button class="mini" data-act="entry" data-key="' + key + '">' + (label || '지출 입력') + '</button>'; }
-function txRow(t, withActions){
+function txRow(t, mode){
   var pend = isPending(t);
   return '<div class="li"><div class="li-main"><span class="name">' + esc(t.merchant) + '</span><span class="badge ' + (pend ? 'new' : 'ok') + '">' + esc(targetLabel(t)) + '</span></div>'
     + '<div class="amt num">' + won(t.amount) + '원</div>'
     + '<div class="sub">' + esc(t.source) + ' · ' + fmtTime(t.occurred_at) + (t.memo ? ' · ' + esc(t.memo) : '') + '</div>'
-    + (withActions ? '<div class="li-actions">' + (pend ? '' : '<button class="mini" data-act="unassign" data-tx="' + t.id + '">다시 분류</button>') + delBtn('del-tx', t.id) + '</div>' : '') + '</div>';
+    + '<div class="li-actions"><button class="mini" data-act="open" data-tx="' + t.id + '">' + (pend ? '분류하기' : '다시 분류') + '</button>' + (mode === 'log' ? delBtn('del-tx', t.id) : '') + '</div></div>';
+}
+/* 분류 창: 홈·내역·달력 어디서든 같은 창 */
+function renderSheet(){
+  var el = $('sheet'), t = UI.openTx ? find(S.tx, UI.openTx) : null;
+  if (!t || $('app').hidden) { UI.openTx = null; el.hidden = true; $('sheet-body').innerHTML = ''; document.body.style.overflow = ''; return; }
+  var sm = summary(S), pend = isPending(t), cur = pend ? null : (t.target_kind === 'item' ? t.month_item_id : t.target_kind);
+  var chip = function(kind, id, name, left){
+    var on = kind === 'item' ? cur === id : cur === kind;
+    return '<button class="chip' + (on ? ' on' : '') + '" data-act="assign" data-tx="' + t.id + '" data-kind="' + kind + '"' + (id ? ' data-id="' + id + '"' : '') + '><b>' + esc(name) + '</b><span>남은 돈 ' + won(left) + '원</span></button>';
+  };
+  var h = '<div class="row"><h2 class="sheet-title" id="sheet-title">' + esc(t.merchant) + '</h2><span class="amt num">' + won(t.amount) + '원</span></div>'
+    + '<div class="sub">' + esc(t.source) + ' · ' + fmtTime(t.occurred_at) + ' · 어디서 뺄지 선택</div>'
+    + '<div class="pick-label">한도와 여유분</div><div class="chips">';
+  kindOf('env').forEach(function(e){ h += chip('item', e.id, e.name, e.amount - spentOn(S, e.id)); });
+  h += chip('free', null, '여유분', sm.freeLeft) + '</div>';
+  var plans = kindOf('plan').filter(function(p){ return !p.closed || p.id === cur; });
+  if (plans.length) {
+    h += '<div class="pick-label">이번 달 계획 지출</div><div class="chips">';
+    plans.forEach(function(p){ h += chip('item', p.id, p.name, p.amount - spentOn(S, p.id)); });
+    h += '</div>';
+  }
+  h += '<div class="pick-label">그 밖에</div><div class="chips"><button class="chip ghost' + (cur === 'none' ? ' on' : '') + '" data-act="assign" data-tx="' + t.id + '" data-kind="none"><b>지출 아님</b><span>내 계좌 간 이체 등</span></button>'
+    + (pend ? '' : '<button class="chip ghost" data-act="unassign" data-tx="' + t.id + '"><b>분류 전으로</b><span>나중에 다시 고르기</span></button>') + '</div>'
+    + '<button class="btn soft wide" data-act="sheet-close" type="button">닫기</button>';
+  $('sheet-body').innerHTML = h;
+  if (el.hidden) { el.hidden = false; document.body.style.overflow = 'hidden'; }
 }
 function renderHome(){
   var sm = summary(S), h = '', today = todayKST();
@@ -529,20 +575,7 @@ function renderHome(){
   pend.forEach(function(t){
     var c = '<div class="row"><span class="name">' + esc(t.merchant) + '</span><span class="amt num">' + won(t.amount) + '원</span></div>'
       + '<div class="sub">' + esc(t.source) + ' · ' + fmtTime(t.occurred_at) + (t.memo ? ' · ' + esc(t.memo) : '') + '</div>';
-    if (UI.openTx === t.id) {
-      c += '<div class="pick-label">쓰면서 줄어드는 한도</div><div class="chips">';
-      kindOf('env').forEach(function(e){ c += '<button class="chip" data-act="assign" data-tx="' + t.id + '" data-kind="item" data-id="' + e.id + '"><b>' + esc(e.name) + '</b><span>남은 돈 ' + won(e.amount - spentOn(S, e.id)) + '원</span></button>'; });
-      c += '<button class="chip" data-act="assign" data-tx="' + t.id + '" data-kind="free"><b>여유분</b><span>남은 돈 ' + won(sm.freeLeft) + '원</span></button></div>';
-      var live = kindOf('plan').filter(function(p){ return !p.closed; });
-      if (live.length) {
-        c += '<div class="pick-label">이번 달 계획 지출</div><div class="chips">';
-        live.forEach(function(p){ c += '<button class="chip" data-act="assign" data-tx="' + t.id + '" data-kind="item" data-id="' + p.id + '"><b>' + esc(p.name) + '</b><span>남은 돈 ' + won(p.amount - spentOn(S, p.id)) + '원</span></button>'; });
-        c += '</div>';
-      }
-      c += '<div class="chips"><button class="chip ghost" data-act="assign" data-tx="' + t.id + '" data-kind="none">지출 아님 (내 계좌 간 이체 등)</button></div>';
-    } else {
-      c += '<div class="row" style="align-items:center"><span class="badge new">분류 전</span><button class="btn" data-act="open" data-tx="' + t.id + '">카테고리 선택</button></div>';
-    }
+    c += '<div class="row" style="align-items:center"><span class="badge new">분류 전</span><button class="btn" data-act="open" data-tx="' + t.id + '">카테고리 선택</button></div>';
     h += shell(c);
   });
   $('sec-pending').innerHTML = h;
@@ -647,7 +680,7 @@ function targetLabel(t){
   var it = find(S.items, t.month_item_id); return it ? it.name : '분류 전';
 }
 function renderLog(){
-  $('log-list').innerHTML = S.tx.map(function(t){ return txRow(t, true); }).join('') || '<div class="empty">아직 지출 없음</div>';
+  $('log-list').innerHTML = S.tx.map(function(t){ return txRow(t, 'log'); }).join('') || '<div class="empty">아직 지출 없음</div>';
 }
 function renderCal(){
   var today = todayKST(), start = S.month.start_date, end = S.month.end_date, by = {}, total = 0, n = 0;
@@ -664,7 +697,7 @@ function renderCal(){
   $('cal-grid').innerHTML = h + '</div>';
   var list = S.tx.filter(function(t){ return ymdOfTx(t) === UI.calDay; });
   $('cal-day').innerHTML = '<div class="sec-head"><h2>' + fmtDay(UI.calDay) + '</h2><span class="sec-meta">' + (by[UI.calDay] ? won(by[UI.calDay]) + '원' : '쓴 돈 없음') + '</span></div>'
-    + (list.length ? '<div class="shell"><div class="core flush">' + list.map(function(t){ return txRow(t, false); }).join('') + '</div></div>' : '');
+    + (list.length ? '<div class="shell"><div class="core flush">' + list.map(function(t){ return txRow(t, 'cal'); }).join('') + '</div></div>' : '');
 }
 function renderNewMonth(){
   var payday = (S.settings && S.settings.payday) || 5, per = periodFor(todayKST(), payday);
@@ -692,6 +725,7 @@ function render(){
   if (tab === 'cal') renderCal();
   if (tab === 'log') renderLog();
   if (tab === 'newmonth') renderNewMonth();
+  renderSheet();
 }
 function go(tab){ UI.tab = tab; UI.armed = null; UI.entry = null; render(); window.scrollTo(0, 0); }
 function showGate(which){ $('gate-boot').hidden = which !== 'boot'; $('gate-login').hidden = which !== 'login'; $('app').hidden = which !== 'app'; }
@@ -713,6 +747,7 @@ document.addEventListener('click', function(ev){
   }
   UI.armed = null;
   if (a === 'open') { UI.openTx = b.dataset.tx; render(); }
+  if (a === 'sheet-close') { UI.openTx = null; render(); }
   if (a === 'entry') { UI.entry = b.dataset.key; render(); var en = $('en-amt'); if (en) en.focus(); }
   if (a === 'alert-ignore') ignoreAlert(id);
   if (a === 'cal-day') { UI.calDay = b.dataset.day; render(); }
