@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#11161D">
 <meta name="robots" content="noindex">
 <title>가계부</title>
@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
-/* 가계부 v0.9 · 설계: 어두운 배너에 여유분을 가장 크게, 그 아래는 이중 테두리 카드, 화면 전환은 아래쪽 알약형 내비 */
+/* 가계부 v1.0 · 설계: 어두운 배너에 여유분을 가장 크게, 그 아래는 이중 테두리 카드, 화면 전환은 아래쪽 알약형 내비 */
 :root{
   --bg:#E9ECF0;--shell:rgba(16,22,30,.045);--shell-line:rgba(16,22,30,.07);--card:#FFFFFF;--ink:#10161E;--muted:#667080;--line:#E4E8ED;
   --accent:#2F55F4;--accent-soft:#E6EBFF;--on-accent:#FFFFFF;--hero:#11161D;--hero-ink:#F4F6F8;--hero-muted:#8D97A5;--nav:rgba(17,22,29,.94);
@@ -162,6 +162,23 @@ h1,h2,p{margin:0}
 .btn.soft{background:var(--line);color:var(--ink)}
 @keyframes rise{from{transform:translateY(100%)}}
 @keyframes fade{from{opacity:0}}
+
+/* 살 것 목록 */
+.shop-line{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--line);padding-top:10px}
+.shop-link{border:0;background:transparent;padding:4px 0;font-weight:650;text-align:left}
+.shop-link span{color:var(--muted);font-weight:500;font-size:12.5px;margin-left:4px}
+.store-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.store{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:6px 12px;font-size:12.5px;font-weight:600;color:var(--muted)}
+.store.sel{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.shop-group{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;font-weight:700;color:var(--muted);padding:12px 0 4px}
+.shop-item{display:grid;grid-template-columns:auto 1fr auto;gap:4px 10px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+.shop-check{width:24px;height:24px;border-radius:8px;border:1.5px solid var(--muted);background:transparent;padding:0;display:grid;place-items:center}
+.shop-item.done .shop-check{background:var(--accent);border-color:var(--accent)}
+.shop-item.done .shop-check::after{content:"";width:10px;height:6px;border-left:2px solid var(--on-accent);border-bottom:2px solid var(--on-accent);transform:rotate(-45deg) translate(1px,-1px)}
+.shop-name{border:0;background:transparent;text-align:left;padding:3px 0;font-weight:600;min-width:0;overflow-wrap:anywhere}
+.shop-item.done .shop-name{text-decoration:line-through;color:var(--muted);font-weight:500}
+.shop-edit{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:6px;padding:2px 0 4px}
+.shop-form{display:grid;grid-template-columns:1fr auto;gap:8px}
 
 /* 로그인 · 알림 */
 .gate{min-height:72vh;display:flex;flex-direction:column;justify-content:center;gap:18px}
@@ -319,7 +336,7 @@ h1,h2,p{margin:0}
 <script>
 (function(){
 'use strict';
-var APP_VERSION = '0.9';
+var APP_VERSION = '1.0';
 var CFG = { url: 'https:' + '//timiopeghdxndwuxsart.supabase.co', key: 'sb_publishable_LNgNzqlVo1Ii_DUUZm6fNg_VjERzLyE' };
 
 /* ===== MODEL START (계산은 전부 여기서, 화면·저장 코드와 분리) ===== */
@@ -375,8 +392,9 @@ function periodFor(todayYmd, payday){
 /* ===== MODEL END ===== */
 
 var sb = null;
-var S = { settings: null, fixedT: [], envT: [], flexT: [], month: null, items: [], tx: [], alerts: [] };
-var UI = { tab: 'home', openTx: null, pick: null, armed: null, entry: null, calDay: null, busy: 0 };
+var S = { settings: null, fixedT: [], envT: [], flexT: [], month: null, items: [], tx: [], alerts: [], shop: [], shopReady: false };
+var STORES = ['편의점', '이마트 트레이더스', '쿠팡'];
+var UI = { tab: 'home', openTx: null, pick: null, shopOpen: false, shopStore: '', shopEdit: null, armed: null, entry: null, calDay: null, busy: 0 };
 var TABS = ['home', 'plan', 'cal', 'log', 'newmonth'];
 var DOW = ['일', '월', '화', '수', '목', '금', '토'];
 var TPL = { fixed: 'fixed_items', env: 'envelopes', plan: 'flex_items' };
@@ -419,6 +437,9 @@ async function loadAll(){
   /* 못 읽은 알림: 알림 받는 창구(SQL)를 아직 안 만들었으면 조용히 건너뜀 */
   try { S.alerts = (await q(sb.from('alerts').select('*').eq('status', 'unparsed').order('created_at', { ascending: false }))) || []; }
   catch (e) { S.alerts = []; }
+  /* 살 것 목록: 저장할 표(SQL v2)가 아직 없으면 기능을 숨김 */
+  try { S.shop = (await q(sb.from('shopping_items').select('*').order('created_at'))) || []; S.shopReady = true; }
+  catch (e) { S.shop = []; S.shopReady = false; }
 }
 /* 저장 공통: 실패하면 알림을 띄우고 서버 상태로 되돌림 */
 async function act(fn, noRender){
@@ -445,6 +466,29 @@ function alertToTx(alertId, name, amount){ return act(async function(){
   var row = await q(sb.from('transactions').insert({ amount: amount, merchant: name || a.title, source: a.app || '알림', occurred_at: a.created_at }).select().single());
   await q(sb.from('alerts').update({ status: 'parsed', transaction_id: row.id }).eq('id', alertId));
   S.tx.unshift(row); S.alerts = S.alerts.filter(function(x){ return x.id !== alertId; }); UI.openTx = row.id;
+}); }
+function shopAdd(name, store){ return act(async function(){
+  var row = await q(sb.from('shopping_items').insert({ name: name, store: store || '' }).select().single());
+  S.shop.push(row);
+}); }
+function shopToggle(id){ return act(async function(){
+  var it = find(S.shop, id); if (!it) return;
+  var done = !it.done, at = done ? new Date().toISOString() : null;
+  await q(sb.from('shopping_items').update({ done: done, done_at: at }).eq('id', id));
+  it.done = done; it.done_at = at; UI.shopEdit = null;
+}); }
+function shopSetStore(id, store){ return act(async function(){
+  var it = find(S.shop, id); if (!it) return;
+  await q(sb.from('shopping_items').update({ store: store }).eq('id', id));
+  it.store = store; UI.shopEdit = null;
+}); }
+function shopDelete(id){ return act(async function(){
+  await q(sb.from('shopping_items').delete().eq('id', id));
+  S.shop = S.shop.filter(function(x){ return x.id !== id; }); UI.shopEdit = null;
+}); }
+function shopClearDone(){ return act(async function(){
+  await q(sb.from('shopping_items').delete().eq('done', true));
+  S.shop = S.shop.filter(function(x){ return !x.done; });
 }); }
 function ignoreAlert(alertId){ return act(async function(){
   await q(sb.from('alerts').update({ status: 'ignored' }).eq('id', alertId));
@@ -541,10 +585,49 @@ function txRow(t, mode){
     + '<div class="sub">' + esc(t.source) + ' · ' + fmtTime(t.occurred_at) + (t.memo ? ' · ' + esc(t.memo) : '') + '</div>'
     + '<div class="li-actions"><button class="mini" data-act="open" data-tx="' + t.id + '">' + (pend ? '분류하기' : '다시 분류') + '</button>' + (mode === 'log' ? delBtn('del-tx', t.id) : '') + '</div></div>';
 }
+/* 살 것 목록은 식비 한도에 붙음 (이름에 '식비'가 있는 한도, 없으면 첫 번째 한도) */
+function shopEnvId(){ var envs = kindOf('env'); for (var i = 0; i < envs.length; i++) if (envs[i].name.indexOf('식비') >= 0) return envs[i].id; return envs.length ? envs[0].id : null; }
+function shopLine(){
+  if (!S.shopReady) return '';
+  var n = S.shop.filter(function(x){ return !x.done; }).length;
+  return '<div class="shop-line"><button class="shop-link" data-act="shop-open" type="button">살 것 ' + n + '개 <span>' + (n ? '목록 보기' : '아직 없음') + '</span></button><button class="mini" data-act="shop-write" type="button">적기</button></div>';
+}
+function shopRow(x){
+  var edit = UI.shopEdit === x.id;
+  return '<div class="shop-item' + (x.done ? ' done' : '') + '"><button type="button" class="shop-check" data-act="shop-toggle" data-id="' + x.id + '" aria-label="' + esc(x.name) + (x.done ? ' 산 것 취소' : ' 샀음 표시') + '"></button>'
+    + '<button type="button" class="shop-name" data-act="shop-toggle" data-id="' + x.id + '">' + esc(x.name) + '</button>'
+    + (x.done ? '<span></span>' : '<button type="button" class="mini" data-act="shop-edit" data-id="' + x.id + '">' + (edit ? '접기' : '수정') + '</button>')
+    + (edit ? '<div class="shop-edit">' + STORES.concat(['']).map(function(g){ return '<button type="button" class="store' + ((x.store || '') === g ? ' sel' : '') + '" data-act="shop-move" data-id="' + x.id + '" data-store="' + esc(g) + '">' + esc(g || '어디서든') + '</button>'; }).join('')
+      + '<button type="button" class="mini danger" data-act="shop-del" data-id="' + x.id + '">삭제</button></div>' : '') + '</div>';
+}
+/* 살 것 창: 입력칸은 한 번만 만들고 목록만 다시 그려서, 연달아 적어도 커서가 유지됨 */
+function renderShop(){
+  if (!$('shop-list')) {
+    $('sheet-body').innerHTML = '<div class="row"><h2 class="sheet-title" id="sheet-title">살 것</h2><span class="sub" id="shop-left"></span></div>'
+      + '<form class="shop-form" id="form-shop"><input class="input" id="shop-name" type="text" placeholder="살 것 이름" autocomplete="off" enterkeyhint="done"><button class="btn" type="submit">추가</button></form>'
+      + '<div class="store-chips" id="shop-stores"></div><div id="shop-list"></div>'
+      + '<div class="sheet-foot"><button class="btn soft wide" data-act="sheet-close" type="button">닫기</button></div>';
+  }
+  var e = find(S.items, shopEnvId());
+  $('shop-left').textContent = e ? e.name + ' 남은 돈 ' + won(e.amount - spentOn(S, e.id)) + '원' : '';
+  $('shop-stores').innerHTML = '<span class="sub">어디서 (선택)</span>' + STORES.map(function(g){ return '<button type="button" class="store' + (UI.shopStore === g ? ' sel' : '') + '" data-act="shop-store" data-store="' + esc(g) + '" aria-pressed="' + (UI.shopStore === g) + '">' + esc(g) + '</button>'; }).join('');
+  var todo = S.shop.filter(function(x){ return !x.done; }), done = S.shop.filter(function(x){ return x.done; }), h = '';
+  var groups = STORES.slice();
+  todo.forEach(function(x){ if (x.store && groups.indexOf(x.store) < 0) groups.push(x.store); });
+  groups.concat(['']).forEach(function(g){
+    var list = todo.filter(function(x){ return (x.store || '') === g; });
+    if (list.length) h += '<div class="shop-group"><span>' + esc(g || '어디서든') + ' · ' + list.length + '개</span></div>' + list.map(shopRow).join('');
+  });
+  if (!todo.length) h += '<div class="empty">' + (done.length ? '살 것을 다 샀어' : '아직 살 것이 없어. 위에 이름을 적고 추가해줘') + '</div>';
+  if (done.length) h += '<div class="shop-group"><span>산 것 · ' + done.length + '개</span><button type="button" class="mini" data-act="shop-clear">산 것 지우기</button></div>' + done.map(shopRow).join('');
+  $('shop-list').innerHTML = h;
+}
 /* 분류 창: 홈·내역·달력 어디서든 같은 창. 카테고리를 누르면 선택만 되고, 수정 버튼을 눌러야 적용됨 */
 function renderSheet(){
   var el = $('sheet'), t = UI.openTx ? find(S.tx, UI.openTx) : null;
-  if (!t || $('app').hidden) { UI.openTx = null; UI.pick = null; el.hidden = true; $('sheet-body').innerHTML = ''; document.body.style.overflow = ''; return; }
+  if ($('app').hidden || (!t && !UI.shopOpen)) { UI.openTx = null; UI.pick = null; UI.shopOpen = false; UI.shopEdit = null; el.hidden = true; $('sheet-body').innerHTML = ''; document.body.style.overflow = ''; return; }
+  if (!t) { UI.openTx = null; UI.pick = null; renderShop(); if (el.hidden) { el.hidden = false; document.body.style.overflow = 'hidden'; } return; }
+  UI.shopOpen = false;
   var sm = summary(S), pend = isPending(t), cur = pend ? 'unassign' : (t.target_kind === 'item' ? 'item:' + t.month_item_id : t.target_kind);
   if (UI.pick === cur) UI.pick = null;
   var chip = function(key, name, sub, ghost){
@@ -616,7 +699,8 @@ function renderHome(){
     h += shell('<div class="row"><span class="name">' + esc(e.name) + '</span>' + (over ? '<span class="badge over">한도 초과</span>' : '<span class="amt num">' + won(left) + '원</span>') + '</div>'
       + '<div class="bar' + (over ? ' is-over' : '') + '"><i style="width:' + pct.toFixed(1) + '%"></i></div>'
       + '<div class="trio"><div>한도<b class="num">' + won(e.amount) + '</b></div><div>쓴 돈<b class="num">' + won(sp) + '</b></div><div class="left' + (over ? ' is-over' : '') + '">남은 돈<b class="num">' + won(left) + '</b></div></div>'
-      + (UI.entry === 'item:' + e.id ? entryForm('item:' + e.id) : '<div class="li-actions">' + entryBtn('item:' + e.id) + '</div>'));
+      + (UI.entry === 'item:' + e.id ? entryForm('item:' + e.id) : '<div class="li-actions">' + entryBtn('item:' + e.id) + '</div>')
+      + (e.id === shopEnvId() ? shopLine() : ''));
   });
   h += shell('<div class="row"><span class="name">여유분</span><span class="amt num">' + won(sm.freeLeft) + '원</span></div>'
     + '<div class="trio"><div>처음 여유분<b class="num">' + won(sm.freeTotal) + '</b></div><div>쓴 돈<b class="num">' + won(sm.freeSpent) + '</b></div><div class="left' + (sm.freeLeft < 0 ? ' is-over' : '') + '">남은 돈<b class="num">' + won(sm.freeLeft) + '</b></div></div>'
@@ -764,7 +848,14 @@ document.addEventListener('click', function(ev){
   }
   UI.armed = null;
   if (a === 'open') { UI.openTx = b.dataset.tx; UI.pick = null; render(); }
-  if (a === 'sheet-close') { UI.openTx = null; UI.pick = null; render(); }
+  if (a === 'sheet-close') { UI.openTx = null; UI.pick = null; UI.shopOpen = false; UI.shopEdit = null; render(); }
+  if (a === 'shop-open' || a === 'shop-write') { UI.openTx = null; UI.shopOpen = true; UI.shopEdit = null; render(); if (a === 'shop-write') { var sn = $('shop-name'); if (sn) sn.focus(); } }
+  if (a === 'shop-store') { UI.shopStore = (UI.shopStore === b.dataset.store) ? '' : b.dataset.store; renderShop(); var si = $('shop-name'); if (si) si.focus(); }
+  if (a === 'shop-toggle') shopToggle(id);
+  if (a === 'shop-edit') { UI.shopEdit = (UI.shopEdit === id) ? null : id; renderShop(); }
+  if (a === 'shop-move') shopSetStore(id, b.dataset.store);
+  if (a === 'shop-del') shopDelete(id);
+  if (a === 'shop-clear') shopClearDone();
   if (a === 'pick') { UI.pick = (UI.pick === b.dataset.key) ? null : b.dataset.key; renderSheet(); }
   if (a === 'sheet-apply') applyPick();
   if (a === 'entry') { UI.entry = b.dataset.key; render(); var en = $('en-amt'); if (en) en.focus(); }
@@ -805,6 +896,14 @@ function bindAdd(formId, nameId, amtId, handler, needName){
   });
 }
 document.addEventListener('submit', function(ev){
+  if (ev.target.id === 'form-shop') {
+    ev.preventDefault();
+    var item = $('shop-name').value.trim();
+    if (!item) { $('shop-name').focus(); return; }
+    $('shop-name').value = '';
+    shopAdd(item, UI.shopStore).then(function(){ var i = $('shop-name'); if (i) i.focus(); });
+    return;
+  }
   var key = ev.target.dataset && ev.target.dataset.entry; if (!key) return;
   ev.preventDefault();
   var name = $('en-name').value.trim(), amt = parseWon($('en-amt').value);
@@ -837,7 +936,7 @@ var BACK = { armed: false, timer: null, watcher: null, id: String(Date.now()) + 
 try { if (history.state && history.state.guard) history.replaceState(null, ''); } catch (e) {}   // 예전 방식이 남긴 표시는 지움
 function closeOverlay(){
   if ($('app').hidden) return false;
-  if (UI.openTx || UI.entry || UI.armed) { UI.openTx = null; UI.pick = null; UI.entry = null; UI.armed = null; render(); return true; }
+  if (UI.openTx || UI.shopOpen || UI.entry || UI.armed) { UI.openTx = null; UI.pick = null; UI.shopOpen = false; UI.shopEdit = null; UI.entry = null; UI.armed = null; render(); return true; }
   if (UI.tab === 'newmonth' && S.month) { go('home'); return true; }
   return false;
 }
