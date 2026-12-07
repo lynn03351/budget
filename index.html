@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
-/* 가계부 v1.1 · 설계: 어두운 배너에 여유분을 가장 크게, 그 아래는 이중 테두리 카드, 화면 전환은 아래쪽 알약형 내비 */
+/* 가계부 v1.2 · 설계: 어두운 배너에 여유분을 가장 크게, 그 아래는 이중 테두리 카드, 화면 전환은 아래쪽 알약형 내비 */
 :root{
   --bg:#E9ECF0;--shell:rgba(16,22,30,.045);--shell-line:rgba(16,22,30,.07);--card:#FFFFFF;--ink:#10161E;--muted:#667080;--line:#E4E8ED;
   --accent:#2F55F4;--accent-soft:#E6EBFF;--on-accent:#FFFFFF;--hero:#11161D;--hero-ink:#F4F6F8;--hero-muted:#8D97A5;--nav:rgba(17,22,29,.94);
@@ -336,7 +336,7 @@ h1,h2,p{margin:0}
 <script>
 (function(){
 'use strict';
-var APP_VERSION = '1.1';
+var APP_VERSION = '1.2';
 var CFG = { url: 'https:' + '//timiopeghdxndwuxsart.supabase.co', key: 'sb_publishable_LNgNzqlVo1Ii_DUUZm6fNg_VjERzLyE' };
 
 /* ===== MODEL START (계산은 전부 여기서, 화면·저장 코드와 분리) ===== */
@@ -347,23 +347,25 @@ function isPending(t){ return !t.target_kind || (t.target_kind === 'item' && !t.
 function spentOn(S, id){ return sumBy(S.tx, function(t){ return (t.target_kind === 'item' && t.month_item_id === id) ? t.amount : 0; }); }
 /* 한도·계획은 초과하면 초과분이 여유분에서 빠지고, 계획을 마감하면 남은 돈이 여유분으로 돌아감 */
 function alloc(S, it){
-  if (it.kind === 'fixed') return it.amount;
   var s = spentOn(S, it.id);
+  if (it.kind === 'fixed') return s > 0 ? s : it.amount;   // 실제 출금이 연결되면 그 금액
   if (it.kind === 'plan' && it.closed) return s;
   return Math.max(it.amount, s);
 }
 function summary(S){
   var salary = S.month ? S.month.salary : 0;
   var kind = function(k){ return S.items.filter(function(i){ return i.kind === k; }); };
-  var fixedTotal = sumBy(kind('fixed'), function(i){ return i.amount; });
-  var fixedPaid = sumBy(kind('fixed'), function(i){ return i.paid ? i.amount : 0; });
+  var fixedTotal = sumBy(kind('fixed'), function(i){ return alloc(S, i); });
+  var fixedPaid = sumBy(kind('fixed'), function(i){ var s = spentOn(S, i.id); return s > 0 ? s : (i.paid ? i.amount : 0); });
+  /* 출금이 연결된 고정 지출은 지출 내역으로 이미 세어지므로, 손으로 '빠짐' 표시만 한 것만 따로 더함 */
+  var fixedManual = sumBy(kind('fixed'), function(i){ return (i.paid && spentOn(S, i.id) === 0) ? i.amount : 0; });
   var envTotal = sumBy(kind('env'), function(i){ return alloc(S, i); });
   var planTotal = sumBy(kind('plan'), function(i){ return alloc(S, i); });
   var freeTotal = salary - fixedTotal - envTotal - planTotal;
   var freeSpent = sumBy(S.tx, function(t){ return t.target_kind === 'free' ? t.amount : 0; });
   var pend = S.tx.filter(isPending);
   var txOut = sumBy(S.tx, function(t){ return t.target_kind === 'none' ? 0 : t.amount; });
-  var out = fixedPaid + txOut;
+  var out = fixedManual + txOut;
   return { salary: salary, fixedTotal: fixedTotal, fixedPaid: fixedPaid, envTotal: envTotal, planTotal: planTotal,
     freeTotal: freeTotal, freeSpent: freeSpent, freeLeft: freeTotal - freeSpent,
     pendingCount: pend.length, pendingSum: sumBy(pend, function(t){ return t.amount; }), out: out, left: salary - out };
@@ -644,6 +646,12 @@ function renderSheet(){
     plans.forEach(function(p){ h += chip('item:' + p.id, p.name, '남은 돈 ' + won(p.amount - spentOn(S, p.id)) + '원'); });
     h += '</div>';
   }
+  var fixeds = kindOf('fixed').filter(function(f){ return 'item:' + f.id === cur || (!f.paid && spentOn(S, f.id) === 0); });
+  if (fixeds.length) {
+    h += '<div class="pick-label">고정 지출</div><div class="chips">';
+    fixeds.forEach(function(f){ h += chip('item:' + f.id, f.name, f.amount ? '예정 ' + won(f.amount) + '원' : '금액 미정'); });
+    h += '</div>';
+  }
   h += '<div class="pick-label">그 밖에</div><div class="chips">' + chip('none', '지출 아님', '내 계좌 간 이체 등', true)
     + (pend ? '' : chip('unassign', '분류 전으로', '나중에 다시 고르기', true)) + '</div>'
     + '<div class="sheet-foot">' + (UI.pick ? '<button class="btn accent wide" data-act="sheet-apply" type="button">수정</button>' : '<button class="btn soft wide" data-act="sheet-close" type="button">닫기</button>') + '</div>';
@@ -730,11 +738,13 @@ function renderHome(){
   if (fixed.length) {
     h += '<div class="shell"><div class="core flush">';
     fixed.forEach(function(f){
-      h += '<div class="li' + (f.paid ? ' is-done' : '') + '"><div class="li-main"><span class="name">' + esc(f.name) + '</span><span class="badge ' + (f.paid ? 'ok">빠짐' : 'wait">대기') + '</span></div>'
-        + '<div class="amt num">' + won(f.amount) + '원</div>'
-        + (f.note ? '<div class="sub">' + esc(f.note) + '</div>' : '')
-        + '<div class="li-actions"><button class="mini" data-act="fixed-paid" data-id="' + f.id + '">' + (f.paid ? '대기로 되돌리기' : '빠짐으로 표시') + '</button>'
-        + (f.is_variable ? '<button class="mini" data-act="fixed-edit" data-id="' + f.id + '">' + (f.amount ? '금액 수정' : '금액 입력') + '</button>' : '') + '</div></div>';
+      var sp = spentOn(S, f.id), linked = sp > 0, paid = linked || f.paid;
+      h += '<div class="li' + (paid ? ' is-done' : '') + '"><div class="li-main"><span class="name">' + esc(f.name) + '</span><span class="badge ' + (paid ? 'ok">빠짐' : 'wait">대기') + '</span></div>'
+        + '<div class="amt num">' + won(linked ? sp : f.amount) + '원</div>'
+        + (linked ? '<div class="sub">출금 감지됨' + (sp !== f.amount ? ' · 계획 ' + won(f.amount) + '원 → 실제 ' + won(sp) + '원' : '') + ' · 바꾸려면 내역에서 다시 분류</div>'
+                  : (f.note ? '<div class="sub">' + esc(f.note) + '</div>' : ''))
+        + (linked ? '' : '<div class="li-actions"><button class="mini" data-act="fixed-paid" data-id="' + f.id + '">' + (f.paid ? '대기로 되돌리기' : '빠짐으로 표시') + '</button>'
+          + (f.is_variable ? '<button class="mini" data-act="fixed-edit" data-id="' + f.id + '">' + (f.amount ? '금액 수정' : '금액 입력') + '</button>' : '') + '</div>') + '</div>';
     });
     h += '</div></div>';
   } else { h += shell('<div class="empty">이번 달 계획에서 고정 지출을 추가해줘</div>'); }
@@ -746,7 +756,8 @@ function renderPlan(){
   $('plan-salary').innerHTML = '<div class="field"><label for="in-salary">이번 달 월급</label><input class="input r" id="in-salary" type="text" inputmode="numeric" data-amt="salary" value="' + won(S.month.salary) + '"></div>';
   var h = '';
   kindOf('fixed').forEach(function(f){
-    h += '<div class="field"><label for="in-' + f.id + '">' + esc(f.name) + (f.note ? '<small>' + esc(f.note) + '</small>' : '') + '</label><input class="input r" id="in-' + f.id + '" type="text" inputmode="numeric" data-amt="item" data-id="' + f.id + '" value="' + won(f.amount) + '"><div class="li-actions">' + delBtn('del-item', f.id) + '</div></div>';
+    var fsp = spentOn(S, f.id);
+    h += '<div class="field"><label for="in-' + f.id + '">' + esc(f.name) + (fsp > 0 ? '<small>실제 ' + won(fsp) + '원 빠짐 · 계산은 실제 금액으로</small>' : (f.note ? '<small>' + esc(f.note) + '</small>' : '')) + '</label><input class="input r" id="in-' + f.id + '" type="text" inputmode="numeric" data-amt="item" data-id="' + f.id + '" value="' + won(f.amount) + '"><div class="li-actions">' + delBtn('del-item', f.id) + '</div></div>';
   });
   $('plan-fixed').innerHTML = h || '<div class="empty">고정 지출 없음</div>';
   h = '';
