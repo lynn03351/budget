@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
-/* 가계부 v1.2 · 설계: 어두운 배너에 여유분을 가장 크게, 그 아래는 이중 테두리 카드, 화면 전환은 아래쪽 알약형 내비 */
+/* 가계부 v1.3 · 설계: 어두운 배너에 여유분을 가장 크게, 그 아래는 이중 테두리 카드, 화면 전환은 아래쪽 알약형 내비 */
 :root{
   --bg:#E9ECF0;--shell:rgba(16,22,30,.045);--shell-line:rgba(16,22,30,.07);--card:#FFFFFF;--ink:#10161E;--muted:#667080;--line:#E4E8ED;
   --accent:#2F55F4;--accent-soft:#E6EBFF;--on-accent:#FFFFFF;--hero:#11161D;--hero-ink:#F4F6F8;--hero-muted:#8D97A5;--nav:rgba(17,22,29,.94);
@@ -129,6 +129,12 @@ h1,h2,p{margin:0}
 .sum .bad{color:#FF9B90}
 @media (max-width:380px){.add{grid-template-columns:1fr 1fr}.add .btn{grid-column:1 / -1}.field,.field.pick{grid-template-columns:1fr 104px}.field.pick{grid-template-columns:auto 1fr 104px}}
 
+/* 지출 목록 걸러 보기 버튼 */
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--shell);border:1px solid var(--shell-line);border-radius:999px;padding:4px}
+.seg button{border:0;background:transparent;border-radius:999px;padding:9px 4px;font-size:13.5px;font-weight:600;color:var(--muted);transition:background .2s,color .2s}
+.seg button[aria-pressed="true"]{background:var(--card);color:var(--ink);font-weight:750;box-shadow:0 4px 10px -8px rgba(16,22,30,.5)}
+.group-label{font-size:12.5px;font-weight:700;color:var(--muted);padding:4px 8px 0}
+
 /* 달력 */
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
 .cal-h{font-size:11px;color:var(--muted);text-align:center;padding:2px 0}
@@ -228,8 +234,7 @@ h1,h2,p{margin:0}
       <section class="sec" id="sec-pending" aria-live="polite"></section>
       <section class="sec" id="sec-alerts"></section>
       <section class="sec" id="sec-env"></section>
-      <section class="sec" id="sec-plans"></section>
-      <section class="sec" id="sec-fixed"></section>
+      <section class="sec" id="sec-list"></section>
     </main>
 
     <main id="view-plan" class="view" hidden>
@@ -336,7 +341,7 @@ h1,h2,p{margin:0}
 <script>
 (function(){
 'use strict';
-var APP_VERSION = '1.2';
+var APP_VERSION = '1.3';
 var CFG = { url: 'https:' + '//timiopeghdxndwuxsart.supabase.co', key: 'sb_publishable_LNgNzqlVo1Ii_DUUZm6fNg_VjERzLyE' };
 
 /* ===== MODEL START (계산은 전부 여기서, 화면·저장 코드와 분리) ===== */
@@ -396,7 +401,7 @@ function periodFor(todayYmd, payday){
 var sb = null;
 var S = { settings: null, fixedT: [], envT: [], flexT: [], month: null, items: [], tx: [], alerts: [], shop: [], shopReady: false };
 var STORES = ['편의점', '이마트 트레이더스', '쿠팡'];
-var UI = { tab: 'home', openTx: null, pick: null, shopOpen: false, shopStore: '', shopEdit: null, armed: null, entry: null, calDay: null, busy: 0 };
+var UI = { tab: 'home', listFilter: 'all', openTx: null, pick: null, shopOpen: false, shopStore: '', shopEdit: null, armed: null, entry: null, calDay: null, busy: 0 };
 var TABS = ['home', 'plan', 'cal', 'log', 'newmonth'];
 var DOW = ['일', '월', '화', '수', '목', '금', '토'];
 var TPL = { fixed: 'fixed_items', env: 'envelopes', plan: 'flex_items' };
@@ -715,40 +720,52 @@ function renderHome(){
     + (UI.entry === 'free' ? entryForm('free') : '<div class="li-actions">' + entryBtn('free') + '</div>'));
   $('sec-env').innerHTML = h;
 
-  var plans = kindOf('plan');
-  h = '<div class="sec-head"><h2>이번 달 계획 지출</h2><span class="sec-meta">' + plans.filter(function(p){ return p.closed; }).length + ' / ' + plans.length + ' 마감</span></div>';
-  if (plans.length) {
-    h += '<p class="hint">다 쓴 항목을 마감하면 남은 돈이 여유분으로 돌아감.</p><div class="shell"><div class="core flush">';
-    plans.forEach(function(p){
-      var sp = spentOn(S, p.id), left = p.amount - sp;
-      var badge = p.closed ? '<span class="badge ok">마감</span>' : (left < 0 ? '<span class="badge over">초과</span>' : '');
-      var btn = p.closed ? '마감 취소' : (left > 0 ? '마감하고 남은 ' + won(left) + '원 여유분으로' : '마감');
-      h += '<div class="li' + (p.closed ? ' is-done' : '') + '"><div class="li-main"><span class="name">' + esc(p.name) + '</span>' + badge + '</div>'
-        + '<div class="amt num">' + won(p.closed ? sp : left) + '원</div>'
-        + '<div class="sub">' + (p.closed ? '계획 ' + won(p.amount) + '원 중 ' + won(sp) + '원 사용 · 남은 ' + won(Math.max(0, left)) + '원은 여유분으로 돌아감' : '계획 ' + won(p.amount) + '원 · 쓴 돈 ' + won(sp) + '원 · 위 금액이 남은 돈') + '</div>'
-        + (UI.entry === 'item:' + p.id ? '<div class="entry">' + entryForm('item:' + p.id) + '</div>' : '')
-        + '<div class="li-actions">' + (p.closed || UI.entry === 'item:' + p.id ? '' : entryBtn('item:' + p.id)) + '<button class="mini" data-act="plan-close" data-id="' + p.id + '">' + btn + '</button></div></div>';
-    });
-    h += '</div></div>';
-  } else { h += shell('<div class="empty">이번 달 계획에서 담은 항목 없음</div>'); }
-  $('sec-plans').innerHTML = h;
+  /* 지출 목록: [모두/고정/유동] 으로 걸러 보기. 끝난 항목(빠짐·마감)은 각 묶음의 맨 아래로 */
+  var doneLast = function(list, isDone){ return list.filter(function(x){ return !isDone(x); }).concat(list.filter(isDone)); };
+  var fixedDone = function(f){ return f.paid || spentOn(S, f.id) > 0; }, planDone = function(p){ return !!p.closed; };
+  var fixed = doneLast(kindOf('fixed'), fixedDone), plans = doneLast(kindOf('plan'), planDone);
+  var nFixedDone = fixed.filter(fixedDone).length, nPlanDone = plans.filter(planDone).length, f = UI.listFilter;
 
-  var fixed = kindOf('fixed');
-  h = '<div class="sec-head"><h2>고정 지출</h2><span class="sec-meta">' + won(sm.fixedPaid) + ' / ' + won(sm.fixedTotal) + '원 빠짐</span></div>';
+  var fh = '';
   if (fixed.length) {
-    h += '<div class="shell"><div class="core flush">';
+    fh = '<div class="shell"><div class="core flush">';
     fixed.forEach(function(f){
       var sp = spentOn(S, f.id), linked = sp > 0, paid = linked || f.paid;
-      h += '<div class="li' + (paid ? ' is-done' : '') + '"><div class="li-main"><span class="name">' + esc(f.name) + '</span><span class="badge ' + (paid ? 'ok">빠짐' : 'wait">대기') + '</span></div>'
+      fh += '<div class="li' + (paid ? ' is-done' : '') + '"><div class="li-main"><span class="name">' + esc(f.name) + '</span><span class="badge ' + (paid ? 'ok">빠짐' : 'wait">대기') + '</span></div>'
         + '<div class="amt num">' + won(linked ? sp : f.amount) + '원</div>'
         + (linked ? '<div class="sub">출금 감지됨' + (sp !== f.amount ? ' · 계획 ' + won(f.amount) + '원 → 실제 ' + won(sp) + '원' : '') + ' · 바꾸려면 내역에서 다시 분류</div>'
                   : (f.note ? '<div class="sub">' + esc(f.note) + '</div>' : ''))
         + (linked ? '' : '<div class="li-actions"><button class="mini" data-act="fixed-paid" data-id="' + f.id + '">' + (f.paid ? '대기로 되돌리기' : '빠짐으로 표시') + '</button>'
           + (f.is_variable ? '<button class="mini" data-act="fixed-edit" data-id="' + f.id + '">' + (f.amount ? '금액 수정' : '금액 입력') + '</button>' : '') + '</div>') + '</div>';
     });
-    h += '</div></div>';
-  } else { h += shell('<div class="empty">이번 달 계획에서 고정 지출을 추가해줘</div>'); }
-  $('sec-fixed').innerHTML = h;
+    fh += '</div></div>';
+  } else { fh = shell('<div class="empty">계획 탭에서 고정 지출을 추가해줘</div>'); }
+
+  var ph = '';
+  if (plans.length) {
+    ph = '<div class="shell"><div class="core flush">';
+    plans.forEach(function(p){
+      var sp = spentOn(S, p.id), left = p.amount - sp;
+      var badge = p.closed ? '<span class="badge ok">마감</span>' : (left < 0 ? '<span class="badge over">초과</span>' : '');
+      var btn = p.closed ? '마감 취소' : (left > 0 ? '마감하고 남은 ' + won(left) + '원 여유분으로' : '마감');
+      ph += '<div class="li' + (p.closed ? ' is-done' : '') + '"><div class="li-main"><span class="name">' + esc(p.name) + '</span>' + badge + '</div>'
+        + '<div class="amt num">' + won(p.closed ? sp : left) + '원</div>'
+        + '<div class="sub">' + (p.closed ? '계획 ' + won(p.amount) + '원 중 ' + won(sp) + '원 사용 · 남은 ' + won(Math.max(0, left)) + '원은 여유분으로 돌아감' : '계획 ' + won(p.amount) + '원 · 쓴 돈 ' + won(sp) + '원 · 위 금액이 남은 돈') + '</div>'
+        + (UI.entry === 'item:' + p.id ? '<div class="entry">' + entryForm('item:' + p.id) + '</div>' : '')
+        + '<div class="li-actions">' + (p.closed || UI.entry === 'item:' + p.id ? '' : entryBtn('item:' + p.id)) + '<button class="mini" data-act="plan-close" data-id="' + p.id + '">' + btn + '</button></div></div>';
+    });
+    ph += '</div></div>';
+  } else { ph = shell('<div class="empty">계획 탭에서 담은 유동 항목 없음</div>'); }
+
+  var meta = f === 'fixed' ? won(sm.fixedPaid) + ' / ' + won(sm.fixedTotal) + '원 빠짐'
+           : f === 'plan' ? nPlanDone + ' / ' + plans.length + ' 마감'
+           : '고정 ' + nFixedDone + ' / ' + fixed.length + ' 빠짐 · 유동 ' + nPlanDone + ' / ' + plans.length + ' 마감';
+  var segBtn = function(key, label, n){ return '<button type="button" data-act="list-filter" data-filter="' + key + '" aria-pressed="' + (f === key) + '">' + label + ' ' + n + '</button>'; };
+  h = '<div class="sec-head"><h2>지출 목록</h2><span class="sec-meta" id="list-meta">' + meta + '</span></div>'
+    + '<div class="seg" role="group" aria-label="지출 목록 걸러 보기">' + segBtn('all', '모두', fixed.length + plans.length) + segBtn('fixed', '고정', fixed.length) + segBtn('plan', '유동', plans.length) + '</div>'
+    + (f !== 'plan' ? '<div class="sec" id="sec-fixed">' + (f === 'all' ? '<div class="group-label">고정 지출</div>' : '') + fh + '</div>' : '')
+    + (f !== 'fixed' ? '<div class="sec" id="sec-plans">' + (f === 'all' ? '<div class="group-label">계획 지출 (유동)</div>' : '') + ph + (plans.length ? '<p class="hint">다 쓴 유동 항목을 마감하면 남은 돈이 여유분으로 돌아감.</p>' : '') + '</div>' : '');
+  $('sec-list').innerHTML = h;
 }
 function delBtn(act, id){ var key = act + ':' + id, on = UI.armed === key; return '<button class="mini' + (on ? ' danger' : '') + '" data-act="' + act + '" data-id="' + id + '">' + (on ? '한 번 더 누르면 삭제' : '삭제') + '</button>'; }
 function renderPlan(){
@@ -872,6 +889,7 @@ document.addEventListener('click', function(ev){
   if (a === 'entry') { UI.entry = b.dataset.key; render(); var en = $('en-amt'); if (en) en.focus(); }
   if (a === 'alert-ignore') ignoreAlert(id);
   if (a === 'cal-day') { UI.calDay = b.dataset.day; render(); }
+  if (a === 'list-filter') { UI.listFilter = b.dataset.filter; UI.entry = null; render(); }
   if (a === 'plan-close') toggleFlag(id, 'closed');
   if (a === 'fixed-paid') toggleFlag(id, 'paid');
   if (a === 'go-newmonth') go('newmonth');
